@@ -15,10 +15,10 @@ const { default: ErrorPageScaffold } = await import("@/shared/components/ErrorPa
 afterEach(() => cleanup());
 
 // #18068: the two CTAs were hand-styled links (`px-6 py-3 rounded-lg bg-primary …`); they are
-// kit buttons now, rendered as links through `buttonVariants`.
+// kit buttons now, rendered as links through the client Button boundary.
 describe("ErrorPageScaffold CTAs", () => {
   it("renders the primary and secondary actions as kit button links", () => {
-    const { getByRole } = render(
+    const { getByRole, getAllByRole, queryByRole } = render(
       <ErrorPageScaffold
         code="404"
         title="Not found"
@@ -27,6 +27,9 @@ describe("ErrorPageScaffold CTAs", () => {
         secondaryAction={{ href: "/status", label: "Status" }}
       />
     );
+    expect(getByRole("main", { name: "Not found" })).toBeTruthy();
+    expect(getAllByRole("link")).toHaveLength(2);
+    expect(queryByRole("button")).toBeNull();
     const primary = getByRole("link", { name: "Dashboard" });
     const secondary = getByRole("link", { name: "Status" });
     expect(primary.getAttribute("href")).toBe("/dashboard");
@@ -40,17 +43,18 @@ describe("ErrorPageScaffold CTAs", () => {
     }
   });
 
-  it("stays a client component so kit buttonVariants() never runs on the server", () => {
+  it("never calls kit buttonVariants() directly (server component renders Button asChild)", () => {
     // RSC error on /400../503: "Attempted to call buttonVariants() from the server
     // but buttonVariants is on the client" (#19388 scaffold called a "use client"
-    // export from a server component). All props are serializable, so "use client"
-    // is the correct smallest fix.
+    // export from a server component). The scaffold now renders the kit <Button
+    // asChild> boundary instead of calling buttonVariants() itself, so the source
+    // must never reference buttonVariants directly.
     const sourcePath = path.resolve(
       import.meta.dirname,
       "../../../src/shared/components/ErrorPageScaffold.tsx"
     );
-    const firstLine = fs.readFileSync(sourcePath, "utf8").split("\n")[0].trim();
-    expect(firstLine).toBe('"use client";');
+    const source = fs.readFileSync(sourcePath, "utf8");
+    expect(source).not.toContain("buttonVariants");
   });
 
   it("falls back to the dashboard and status actions", () => {

@@ -9,6 +9,67 @@
  */
 
 export const RENAMED_MIGRATION_COMPATIBILITY = [
+  // Upstream v3.8.55 ledger slots overlap the fork numbering.
+  {
+    fromVersion: "226",
+    fromName: "request_cost_ledger_read_indexes",
+    toVersion: "230",
+    toName: "request_cost_ledger_read_indexes",
+  },
+  {
+    fromVersion: "227",
+    fromName: "quota_recovery_due_cover",
+    toVersion: "231",
+    toName: "quota_recovery_due_cover",
+  },
+  {
+    fromVersion: "228",
+    fromName: "purge_orphaned_provider_catalogs",
+    toVersion: "232",
+    toName: "purge_orphaned_provider_catalogs",
+  },
+  {
+    fromVersion: "229",
+    fromName: "api_key_five_hour_limit",
+    toVersion: "233",
+    toName: "api_key_five_hour_limit",
+  },
+  {
+    fromVersion: "230",
+    fromName: "call_logs_cache_write_tiers",
+    toVersion: "234",
+    toName: "call_logs_cache_write_tiers",
+  },
+  {
+    fromVersion: "231",
+    fromName: "daily_cached_input",
+    toVersion: "235",
+    toName: "daily_cached_input",
+  },
+  {
+    fromVersion: "232",
+    fromName: "proxy_payload_traffic",
+    toVersion: "236",
+    toName: "proxy_payload_traffic",
+  },
+  {
+    fromVersion: "233",
+    fromName: "api_key_self_service_settings",
+    toVersion: "237",
+    toName: "api_key_self_service_settings",
+  },
+  {
+    fromVersion: "234",
+    fromName: "agent_sessions",
+    toVersion: "238",
+    toName: "agent_sessions",
+  },
+  {
+    fromVersion: "235",
+    fromName: "usage_history_agent_session_id",
+    toVersion: "239",
+    toName: "usage_history_agent_session_id",
+  },
   {
     fromVersion: "213",
     fromName: "user_portal_flags_prefs_combos",
@@ -49,6 +110,135 @@ export const RENAMED_MIGRATION_COMPATIBILITY = [
     fromName: "call_logs_summary_storage",
     toVersion: "025",
     toName: "call_logs_summary_storage",
+  },
+  // #20054 builds ran its two evidence migrations as 238/239 (earlier heads) and then
+  // 239/240; all four slots are canonical base migrations now. Move those rows to the
+  // timestamped files so the canonical 238-241 run and the evidence files never re-run.
+  {
+    fromVersion: "238",
+    fromName: "truthful_usage_evidence",
+    toVersion: "20261115112344",
+    toName: "truthful_usage_evidence",
+  },
+  {
+    fromVersion: "239",
+    fromName: "truthful_usage_evidence",
+    toVersion: "20261115112344",
+    toName: "truthful_usage_evidence",
+  },
+  {
+    fromVersion: "239",
+    fromName: "daily_usage_evidence",
+    toVersion: "20261115112345",
+    toName: "daily_usage_evidence",
+  },
+  {
+    fromVersion: "240",
+    fromName: "daily_usage_evidence",
+    toVersion: "20261115112345",
+    toName: "daily_usage_evidence",
+  },
+  // #20170 builds ran launch_sessions as 240 (earlier heads, now the canonical
+  // provider_node_custom_json_config slot) and then 242 (a slot that stays empty). Move both
+  // rows to the timestamped file so the canonical 240 runs and launch_sessions never re-runs.
+  {
+    fromVersion: "240",
+    fromName: "launch_sessions",
+    toVersion: "20261116102450",
+    toName: "launch_sessions",
+  },
+  {
+    fromVersion: "242",
+    fromName: "launch_sessions",
+    toVersion: "20261116102450",
+    toName: "launch_sessions",
+  },
+  {
+    fromVersion: "238",
+    fromName: "call_logs_artifact_overflow_order_index",
+    toVersion: "20261115151606",
+    toName: "call_logs_artifact_overflow_order_index",
+  },
+  {
+    fromVersion: "239",
+    fromName: "xp_audit_log_created_at_index",
+    toVersion: "20261115153452",
+    toName: "xp_audit_log_created_at_index",
+  },
+  {
+    fromVersion: "240",
+    fromName: "skills_unique_owner_name_version",
+    toVersion: "20261115153725",
+    toName: "skills_unique_owner_name_version",
+  },
+  {
+    // An earlier #14864 build kept agent_session_messages at 237. The
+    // usage_history_calculated_cost entries below reconcile the release slot.
+    fromVersion: "237",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    // The last numbered #14864 build kept agent_session_messages at 238, which the base gives
+    // to codex_connection_fences. Move it to its timestamp to free 238 for the fork migration.
+    fromVersion: "238",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    // Match both draft and upstream release rows for the fork timestamp.
+    // Match the name too: canonical cleanup/cache rows must never be rehomed.
+    fromVersion: "228",
+    fromName: "usage_history_calculated_cost",
+    toVersion: "20261113000002",
+    toName: "usage_history_calculated_cost",
+  },
+  {
+    fromVersion: "231",
+    fromName: "usage_history_calculated_cost",
+    toVersion: "20261113000002",
+    toName: "usage_history_calculated_cost",
+  },
+  {
+    fromVersion: "233",
+    fromName: "usage_history_calculated_cost",
+    toVersion: "20261113000002",
+    toName: "usage_history_calculated_cost",
+  },
+  {
+    fromVersion: "236",
+    fromName: "usage_history_calculated_cost",
+    toVersion: "20261113000002",
+    toName: "usage_history_calculated_cost",
+  },
+  {
+    fromVersion: "237",
+    fromName: "usage_history_calculated_cost",
+    toVersion: "20261113000002",
+    toName: "usage_history_calculated_cost",
+  },
+  {
+    // Earlier #19573 heads used 236 and 237 before 236_key_templates and
+    // 237_usage_history_calculated_cost (and 238_codex_connection_fences, #18347)
+    // claimed those slots. Rehome only the exact pending-detail index row.
+    fromVersion: "236",
+    fromName: "call_logs_pending_detail_index",
+    toVersion: "20261113000004",
+    toName: "call_logs_pending_detail_index",
+  },
+  {
+    fromVersion: "237",
+    fromName: "call_logs_pending_detail_index",
+    toVersion: "20261113000004",
+    toName: "call_logs_pending_detail_index",
+  },
+  {
+    fromVersion: "239",
+    fromName: "call_logs_pending_detail_index",
+    toVersion: "20261113000004",
+    toName: "call_logs_pending_detail_index",
   },
   {
     fromVersion: "028",
@@ -200,6 +390,69 @@ export const RENAMED_MIGRATION_COMPATIBILITY = [
     fromName: "inspector_custom_hosts",
     toVersion: "081",
     toName: "inspector_custom_hosts",
+  },
+  // Earlier PR heads used 215, 217, 218, 223, 224, 226, 228, 236 and 237 before canonical release
+  // migrations claimed those slots. Preserve both the durable fence and the pending features.
+  // Rehome only exact Codex ledger rows; the canonical release features keep their slots.
+  {
+    fromVersion: "215",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "217",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "218",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "223",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "224",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "226",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "228",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "236",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "237",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
+  },
+  {
+    fromVersion: "238",
+    fromName: "codex_connection_fences",
+    toVersion: "20261113000003",
+    toName: "codex_connection_fences",
   },
   // Vacate feature slot 215 before Team history is rehomed there.
   {
@@ -353,6 +606,47 @@ export const RENAMED_MIGRATION_COMPATIBILITY = [
     fromName: "proxy_payload_traffic",
     toVersion: "236",
     toName: "proxy_payload_traffic",
+  },
+  // PR #19311 (key policy templates) published key_templates in slots 228, 230, 231,
+  // 232 and 234 before release claimed them (purge_orphaned_provider_catalogs,
+  // call_logs_cache_write_tiers, daily_cached_input, proxy_payload_traffic,
+  // agent_sessions). Rehome those ledger rows to the timestamp so the canonical release
+  // migrations in the vacated slots still run.
+  {
+    fromVersion: "228",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
+  },
+  {
+    fromVersion: "230",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
+  },
+  {
+    fromVersion: "231",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
+  },
+  {
+    fromVersion: "232",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
+  },
+  {
+    fromVersion: "234",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
+  },
+  {
+    fromVersion: "236",
+    fromName: "key_templates",
+    toVersion: "20261113000001",
+    toName: "key_templates",
   },
   // PR #10409 circulated through these draft slots before the current release
   // claimed them. The name guard is mandatory: canonical migrations using the
@@ -601,6 +895,45 @@ export const RENAMED_MIGRATION_COMPATIBILITY = [
     toVersion: "239",
     toName: "usage_history_agent_session_id",
   },
+  // Message-capture builds (#14864) shipped agent_session_messages as 199, 200, 210, 216, 231,
+  // 232, 237 and 238 (the 237 and 238 entries sit near the top of this list). Upstream owns all
+  // of those slots; the migration now lives at 20261115231913. Name-locked.
+  {
+    fromVersion: "199",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    fromVersion: "200",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    fromVersion: "210",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    fromVersion: "216",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    fromVersion: "231",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
+  {
+    fromVersion: "232",
+    fromName: "agent_session_messages",
+    toVersion: "20261115231913",
+    toName: "agent_session_messages",
+  },
 ] as const;
 
 export const LEGACY_VERSION_SLOT_MIGRATIONS = [
@@ -613,6 +946,17 @@ export const LEGACY_VERSION_SLOT_MIGRATIONS = [
   { version: "033", name: "add_batch_id_to_call_logs" },
   { version: "046", name: "remove_status_from_files" },
   { version: "051", name: "remove_status_from_files" },
+  // Downstream builds recorded two quota-allocation lending migrations at
+  // 123/124 and, later, at 134/135. Here those versions belong to
+  // quota_auto_ping, generic_session_affinity_ttl, proxy_logs_egress_ip and
+  // migrate_model_capability_max_token, which the runner would treat as applied
+  // and skip forever. All four are safe to replay late: 123 and 134 only add
+  // columns (an existing column is skipped), 124 is INSERT OR IGNORE, 135 is an
+  // ON CONFLICT DO NOTHING promotion followed by deleting the retired key.
+  { version: "123", name: "quota_allocation_lending" },
+  { version: "124", name: "quota_allocation_lending_percent" },
+  { version: "134", name: "quota_allocation_lending" },
+  { version: "135", name: "quota_allocation_lending_percent" },
   // A renumbering shifted 140-143 in pairs, leaving the ledger holding the old
   // arrangement: ccr_blocks at 139 and 140, api_key_cache_default_mode at 141
   // and 143. In each pair exactly one row still matches a file (ccr_blocks at

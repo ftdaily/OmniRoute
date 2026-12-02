@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { WEB_FETCH_PROVIDERS } from "../../config/webFetchProviders.ts";
 import { toolSearchTool } from "./toolSearch.ts";
 import { pickFastestModelTool } from "./pickFastestModel.ts";
 import { getActiveSearchProviders } from "./providerEnums";
@@ -482,7 +483,7 @@ export const webSearchOutput = z.object({
 export const webSearchTool: McpToolDefinition<typeof webSearchInput, typeof webSearchOutput> = {
   name: "omniroute_web_search",
   description:
-    "Performs a web search using OmniRoute's search gateway. Supports multiple providers (Serper, Brave, Perplexity, Exa, Tavily, AnySearch, Google PSE, Linkup, SearchAPI, SearXNG) with automatic failover. Returns search results with titles, URLs, snippets, and position data. Not X/Twitter — use omniroute_x_search for that.",
+    "Performs a web search using OmniRoute's search gateway. Supports multiple providers (Serper, Brave, Perplexity, Exa, Tavily, AnySearch, Google PSE, Linkup, SearchAPI, SearXNG, Codex Web Search) with automatic failover. Codex reuses connected ChatGPT accounts and subscription quota; time/domain filters are hints, not hard filters. Returns search results with titles, URLs, snippets, and position data. Not X/Twitter — use omniroute_x_search for that.",
   inputSchema: webSearchInput,
   outputSchema: webSearchOutput,
   scopes: ["execute:search"],
@@ -530,16 +531,7 @@ export const webFetchInput = z.object({
     .min(1, "URL is required")
     .describe("The URL to fetch content from"),
   provider: z
-    .enum([
-      "firecrawl",
-      "jina-reader",
-      "tavily-search",
-      "tinyfish",
-      "context7",
-      "nimble-search",
-      "anysearch-search",
-      "parallel-search",
-    ])
+    .enum(WEB_FETCH_PROVIDERS)
     .optional()
     .describe(
       "Specific fetch provider to use (default: first available). " +

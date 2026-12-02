@@ -13,7 +13,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { loadSharp } from "./sharpLoader";
-
 import {
   VIDEO_DRILLDOWN_MAX_ENTRY_BYTES,
   VideoDrilldownCache,
@@ -162,6 +161,8 @@ async function shrinkFrameForVariant(
   preset: VideoDrilldownVariantPreset
 ): Promise<VideoDrilldownFrame> {
   if (frame.width <= preset.maxDimension && frame.height <= preset.maxDimension) return frame;
+  // Fork P2-SHARP: lazy sharp — never at module top, so idle servers skip the
+  // native import. Loaded on use so a runtime without sharp still boots (#21183).
   const sharp = (await loadSharp()).default;
   const commaIndex = frame.dataUri.indexOf(",");
   const source = Buffer.from(frame.dataUri.slice(commaIndex + 1), "base64");

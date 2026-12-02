@@ -23,6 +23,13 @@ import {
   resolveResponseTimeoutMs,
 } from "./gemini-web/browserErrors.ts";
 import { getStableLauncher } from "./gemini-web/browserLease.ts";
+import {
+  canReadGeminiDom,
+  isGeminiSignedOut,
+  snapshotGeminiDom,
+  waitForGeminiDomReply,
+  waitForGeminiPromptSubmitted,
+} from "./gemini-web/domReply.ts";
 import { normalizeGeminiCookieInput } from "../utils/geminiCookies.ts";
 import { prepareToolMessages } from "../translator/webTools.ts";
 import { buildToolModeResponse } from "./chatgptWebTools.ts";
@@ -36,6 +43,7 @@ import {
   describeModeSelectionFailure,
   selectGeminiExtendedThinking,
   selectGeminiModel,
+  isGeminiMenuModeReplaced,
 } from "./gemini-web/modeSelection.ts";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -89,6 +97,20 @@ function formatStreamChunk(content: string, model: string, finishReason: string 
   };
 }
 
+function flattenGeminiTextContent(content: unknown): string | null {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return null;
+
+  const text: string[] = [];
+  for (const part of content) {
+    if (!part || typeof part !== "object" || Array.isArray(part)) return null;
+    const record = part as Record<string, unknown>;
+    if (record.type !== "text" || typeof record.text !== "string") return null;
+    text.push(record.text);
+  }
+  return text.join("");
+}
+
 /**
  * Flatten the OpenAI-style multi-turn `messages[]` into the single plain-text
  * prompt typed into the Gemini web UI (#8371).
@@ -122,9 +144,11 @@ function formatStreamChunk(content: string, model: string, finishReason: string 
  *   <last user message>
  */
 export function buildGeminiPrompt(messages: Array<{ role: string; content: unknown }>): string {
-  const textMessages = messages.filter(
-    (m) => typeof m.content === "string" && (m.content as string).trim().length > 0
-  ) as Array<{ role: string; content: string }>;
+  const textMessages: Array<{ role: string; content: string }> = [];
+  for (const message of messages) {
+    const content = flattenGeminiTextContent(message.content);
+    if (content?.trim()) textMessages.push({ role: message.role, content });
+  }
 
   const userMessages = textMessages.filter((m) => m.role === "user");
   const lastUser = userMessages[userMessages.length - 1];
@@ -185,12 +209,13 @@ export function buildGeminiToolPrompt(
   }>
 ): string {
   const toolPrompt = effectiveMessages
-    .filter((m) => m.role === "system" && typeof m.content === "string")
-    .map((m) => m.content as string)
+    .filter((m) => m.role === "system")
+    .map((m) => flattenGeminiTextContent(m.content))
+    .filter((content): content is string => content !== null)
     .join("\n\n");
   const lastUserIdx = effectiveMessages.map((m) => m.role).lastIndexOf("user");
   const lastUserMsg = lastUserIdx >= 0 ? effectiveMessages[lastUserIdx] : undefined;
-  const userText = typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "";
+  const userText = flattenGeminiTextContent(lastUserMsg?.content) ?? "";
 
   // Everything except the current ask has to be rendered: an assistant turn that
   // called a tool and the `role: "tool"` result for it are the only evidence
@@ -205,12 +230,13 @@ export function buildGeminiToolPrompt(
   const prior: string[] = [];
   for (const [index, m] of effectiveMessages.entries()) {
     if (index === lastUserIdx) continue; // rendered below as the current ask
-    if (typeof m.content === "string" && m.content.trim()) {
-      if (m.role === "user") prior.push(`User: ${m.content}`);
-      else if (m.role === "assistant") prior.push(`Assistant: ${m.content}`);
+    const content = flattenGeminiTextContent(m.content);
+    if (content?.trim()) {
+      if (m.role === "user") prior.push(`User: ${content}`);
+      else if (m.role === "assistant") prior.push(`Assistant: ${content}`);
       else if (m.role === "tool") {
         const id = typeof m.tool_call_id === "string" ? m.tool_call_id : "";
-        prior.push(id ? `Tool result [${id}]: ${m.content}` : `Tool result: ${m.content}`);
+        prior.push(id ? `Tool result [${id}]: ${content}` : `Tool result: ${content}`);
       }
     }
     const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
@@ -541,16 +567,24 @@ export class GeminiWebExecutor extends BaseExecutor {
       ? buildGeminiToolPrompt(effectiveMessages)
       : buildGeminiPrompt(messages);
 
-    // A system-only request (no user message at all) must still 400 — since
-    // #13380 prepends the system text, `prompt` alone is no longer a
-    // reliable "no user message" signal for the no-tools path (it used to be
-    // empty for a system-only request; now it carries the system text).
+    // A system-only or unreadable user request must still 400. A system or tool
+    // contract makes `prompt` alone an unreliable "no user message" signal.
     const hasUserMessage = messages.some(
       (m: { role: string; content: unknown }) =>
-        m.role === "user" && typeof m.content === "string" && m.content.trim().length > 0
+        m.role === "user" && Boolean(flattenGeminiTextContent(m.content)?.trim())
     );
 
-    if (!prompt || (!hasTools && !hasUserMessage)) {
+    // Tool mode sends only the LAST user turn as the current ask. If that turn is an array
+    // with no readable text (an image), an earlier readable user turn must not let it through.
+    const lastUserContent = messages
+      .filter((m: { role: string }) => m.role === "user")
+      .pop()?.content;
+    const unreadableLastUserArray =
+      hasTools &&
+      Array.isArray(lastUserContent) &&
+      !flattenGeminiTextContent(lastUserContent)?.trim();
+
+    if (!prompt || !hasUserMessage || unreadableLastUserArray) {
       return {
         response: new Response(JSON.stringify({ error: "No user message found" }), {
           status: 400,
@@ -661,8 +695,39 @@ export class GeminiWebExecutor extends BaseExecutor {
       // required, or the request is rejected instead of silently running the account
       // default under the requested model's label. See ./gemini-web/modeSelection.ts
       // for why the selectors involved are UNVALIDATED and why that is safe here.
+      // A signed-out page still has a composer, so the readiness check above passes;
+      // without this the mode menu's disabled options read as "locked by the plan".
+      // The "Sign in" item lives inside the mode menu, so the menu path also reports
+      // `signed_out` once it has opened the menu (live, 2026-11-25).
+      const signedOutResult = () => {
+        log?.warn?.("GEMINI-WEB", "Rejected request: the Gemini cookie no longer signs in");
+        return {
+          // Standard error shape, so the gateway keeps the message and the code
+          // (a top-level string `error` was read as "upstream error" / invalid_api_key).
+          response: new Response(
+            JSON.stringify(
+              buildErrorBody(
+                401,
+                "Gemini Web session is signed out: the stored cookie expired or was rotated. " +
+                  "Export a fresh cookie from a signed-in browser and update the connection.",
+                null,
+                { type: "authentication_error", code: "gemini_web_signed_out" }
+              )
+            ),
+            { status: 401, headers: { "Content-Type": "application/json" } }
+          ),
+          url: GEMINI_URL,
+          headers: {},
+          transformedBody: body,
+        };
+      };
+      if (await isGeminiSignedOut(page)) return signedOutResult();
+
       if (model) {
         const modelSelection = await selectGeminiModel(page, modelId);
+        if (!modelSelection.confirmed && modelSelection.reason === "signed_out") {
+          return signedOutResult();
+        }
         if (!modelSelection.confirmed) {
           log?.warn?.(
             "GEMINI-WEB",
@@ -718,11 +783,25 @@ export class GeminiWebExecutor extends BaseExecutor {
         }
       }
 
-      // Type and send message
-      const inputEl = await page.waitForSelector(".ql-editor, [contenteditable='true']", {
-        timeout: 10000,
-      });
-      await inputEl.click();
+      // Type and send message. The composer is re-rendered shortly after load
+      // (#21116), so a handle taken too early can be detached by the time it is
+      // clicked: re-query and retry instead of failing the request.
+      for (let attempt = 1; ; attempt++) {
+        const inputEl = await page.waitForSelector(".ql-editor, [contenteditable='true']", {
+          timeout: 10000,
+        });
+        try {
+          await inputEl.click();
+          break;
+        } catch (clickError) {
+          const msg = clickError instanceof Error ? clickError.message : String(clickError);
+          if (attempt >= 3 || !/not attached|detached/i.test(msg)) throw clickError;
+          await page.waitForTimeout(500);
+        }
+      }
+      // #21116: remember how many prompts/answers the page already shows, so the
+      // DOM fallback below only accepts an answer to THIS prompt.
+      const domBaseline = canReadGeminiDom(page) ? await snapshotGeminiDom(page) : null;
       // insertText() dispatches a DOM `input` event atomically instead of a
       // per-character keydown/keypress/keyup sequence (#13380) — an embedded
       // `\n` in `prompt` (produced by the multi-turn transcript format above,
@@ -735,12 +814,54 @@ export class GeminiWebExecutor extends BaseExecutor {
       promptSubmitted = true;
       await page.keyboard.press("Enter");
 
-      await Promise.race([responsePromise, page.waitForTimeout(resolveResponseTimeoutMs(modelId))]);
+      const responseTimeoutMs = resolveResponseTimeoutMs(modelId);
+      let domReplyText = "";
+      let domWaitDone = false;
+      let domPromise: Promise<void> = new Promise<void>(() => {});
+      if (domBaseline) {
+        // #21116: an Enter pressed while the composer was still settling is dropped
+        // silently. Confirm a new user-query appeared; press Enter once more if not.
+        // A StreamGenerate answer already proves the prompt went out: never press
+        // Enter again on top of it (that would send the prompt a second time).
+        const networkAnswered = () => Boolean(responseText);
+        const submitted = await waitForGeminiPromptSubmitted(
+          page,
+          domBaseline.queries,
+          5000,
+          250,
+          networkAnswered
+        );
+        if (!submitted && !networkAnswered()) {
+          await page.keyboard.press("Enter");
+          await waitForGeminiPromptSubmitted(page, domBaseline.queries, 5000, 250, networkAnswered);
+        }
+        // Read the answer from the rendered page as well: some accounts no longer
+        // receive it through a StreamGenerate response (geminiweb-pa processSession).
+        domPromise = waitForGeminiDomReply(page, {
+          baselineResponses: domBaseline.responses,
+          timeoutMs: responseTimeoutMs,
+          isCancelled: () => domWaitDone,
+        }).then((text) => {
+          domReplyText = text;
+          // An empty result (timeout) must not win the race against StreamGenerate.
+          if (!text) return new Promise<void>(() => {});
+        });
+      }
+      // StreamGenerate wins only when it produced text; a captured-but-unreadable
+      // body keeps waiting for the DOM answer instead of failing early.
+      const streamPromise = responsePromise.then(() =>
+        responseText || !domBaseline ? undefined : new Promise<void>(() => {})
+      );
+      await Promise.race([streamPromise, domPromise, page.waitForTimeout(responseTimeoutMs)]);
+      domWaitDone = true;
+      // Fix the answer now: a StreamGenerate body read still in flight could otherwise
+      // overwrite it (e.g. with "") while persistRotatedCookies() is awaited below.
+      const answerText = responseText || domReplyText;
       if (signal?.aborted) {
         throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
       }
 
-      if (!responseText) {
+      if (!answerText) {
         return {
           response: new Response(
             JSON.stringify({
@@ -763,11 +884,41 @@ export class GeminiWebExecutor extends BaseExecutor {
 
       await this.persistRotatedCookies(context, cookie, credentials, onCredentialsRefreshed, log);
 
+      // Under heavy demand Gemini answers with another model and switches the menu to
+      // it (#20842). Only a confirmed switch (the requested option is listed and no
+      // longer checked) discards the answer; an unreadable menu keeps it.
+      if (model && (await isGeminiMenuModeReplaced(page, modelId))) {
+        log?.warn?.("GEMINI-WEB", `"${modelId}" was replaced by Gemini (high demand)`);
+        return {
+          response: new Response(
+            JSON.stringify(
+              buildErrorBody(
+                503,
+                `Gemini answered with a different model because "${modelId}" is under high ` +
+                  "demand right now. The answer was discarded; retry later or use another model.",
+                null,
+                { type: "server_error", code: "server_is_overloaded" }
+              )
+            ),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                "X-Omni-Fallback-Hint": "connection_cooldown",
+              },
+            }
+          ),
+          url: GEMINI_URL,
+          headers: {},
+          transformedBody: body,
+        };
+      }
+
       if (hasTools) {
         const cid = `chatcmpl-gwe-${crypto.randomUUID().slice(0, 12)}`;
         const created = Math.floor(Date.now() / 1000);
         const toolResponse = await buildGeminiToolResponse(
-          responseText,
+          answerText,
           requestedTools,
           Boolean(stream),
           modelId,
@@ -786,7 +937,7 @@ export class GeminiWebExecutor extends BaseExecutor {
             start(controller) {
               controller.enqueue(
                 encoder.encode(
-                  `data: ${JSON.stringify(formatStreamChunk(responseText, modelId))}\n\n`
+                  `data: ${JSON.stringify(formatStreamChunk(answerText, modelId))}\n\n`
                 )
               );
               controller.enqueue(
@@ -816,7 +967,7 @@ export class GeminiWebExecutor extends BaseExecutor {
       }
 
       return {
-        response: new Response(JSON.stringify(formatChatCompletion(responseText, modelId)), {
+        response: new Response(JSON.stringify(formatChatCompletion(answerText, modelId)), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),

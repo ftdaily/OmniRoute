@@ -36,7 +36,6 @@ describe("agentPorts validation", () => {
 });
 
 describe("agentPorts store", () => {
-
   test("CRUD roundtrip + uniqueness of port", async () => {
     const store = await import("@/lib/agentPorts/store");
     await store.ensureAgentEndpointsTable();
@@ -49,7 +48,10 @@ describe("agentPorts store", () => {
     assert.equal(list[0].apiKeyId, "key-1");
     assert.equal(list[0].enabled, true);
     // duplicate port blocked with clear error
-    await assert.rejects(() => store.createEndpoint({ name: "dup", port: p1, apiKeyId: "key-2" }), /port/i);
+    await assert.rejects(
+      () => store.createEndpoint({ name: "dup", port: p1, apiKeyId: "key-2" }),
+      /port/i
+    );
     await store.updateEndpoint(id, { enabled: false });
     assert.equal((await store.listEndpoints())[0].enabled, false);
     await store.deleteEndpoint(id);
@@ -68,8 +70,16 @@ describe("agentPorts change-control (C1-C7)", () => {
     const sup = await import("@/lib/agentPorts/supervisor");
     await store.ensureAgentEndpointsTable();
     const p = await getFreePort();
-    const id = await store.createEndpoint({ name: "c1", port: p, apiKeyId: "k-c1", enabled: false });
-    await sup.setAgentPortsKeyResolver(async () => ({ id: "k-c1", keyHash: createHash("sha256").update("sk-c1").digest("hex") }));
+    const id = await store.createEndpoint({
+      name: "c1",
+      port: p,
+      apiKeyId: "k-c1",
+      enabled: false,
+    });
+    await sup.setAgentPortsKeyResolver(async () => ({
+      id: "k-c1",
+      keyHash: createHash("sha256").update("sk-c1").digest("hex"),
+    }));
     await sup.startAgentListener(id);
     await sup.assertEnabledMatchesAction(id, true);
     assert.equal((await store.getEndpoint(id))?.enabled, true, "start must set enabled=1");
@@ -94,7 +104,12 @@ describe("agentPorts change-control (C1-C7)", () => {
     let pB = await getFreePort();
     if (pB === pA) pB = await getFreePort();
     const id = await store.createEndpoint({ name: "c2", port: pA, apiKeyId: "k-c2" });
-    await sup.setAgentPortsKeyResolver(async (kid) => ({ id: kid, keyHash: createHash("sha256").update("sk-" + kid).digest("hex") }));
+    await sup.setAgentPortsKeyResolver(async (kid) => ({
+      id: kid,
+      keyHash: createHash("sha256")
+        .update("sk-" + kid)
+        .digest("hex"),
+    }));
     await sup.startAgentListener(id);
     // live edit: change port AND key in one mutation
     await sup.applyEndpointMutation(id, { port: pB, apiKeyId: "k-c2b" });
@@ -104,9 +119,13 @@ describe("agentPorts change-control (C1-C7)", () => {
     // old port free (listener moved), new port serving with NEW key
     assert.ok(!sup.listRunningListeners().some((l) => l.port === pA));
     assert.ok(sup.listRunningListeners().some((l) => l.port === pB));
-    const okNew = await fetch(`http://127.0.0.1:${pB}/v1/models`, { headers: { authorization: "Bearer sk-k-c2b" } });
+    const okNew = await fetch(`http://127.0.0.1:${pB}/v1/models`, {
+      headers: { authorization: "Bearer sk-k-c2b" },
+    });
     assert.equal(okNew.status, 200);
-    const oldKeyOnNewPort = await fetch(`http://127.0.0.1:${pB}/v1/models`, { headers: { authorization: "Bearer sk-k-c2" } });
+    const oldKeyOnNewPort = await fetch(`http://127.0.0.1:${pB}/v1/models`, {
+      headers: { authorization: "Bearer sk-k-c2" },
+    });
     assert.equal(oldKeyOnNewPort.status, 401);
     await new Promise<void>((r) => upstream.close(() => r()));
   });
@@ -118,13 +137,25 @@ describe("agentPorts change-control (C1-C7)", () => {
     const p = await getFreePort();
     const id = await store.createEndpoint({ name: "c3", port: p, apiKeyId: "k-c3" });
     // bad port + valid name together → whole mutation rejected, name unchanged
-    await assert.rejects(() => sup.applyEndpointMutation(id, { name: "renamed", port: 80 }), /Invalid port/);
+    await assert.rejects(
+      () => sup.applyEndpointMutation(id, { name: "renamed", port: 80 }),
+      /Invalid port/
+    );
     assert.equal((await store.getEndpoint(id))?.name, "c3");
     // strict enabled type
-    await assert.rejects(() => sup.applyEndpointMutation(id, { enabled: "false" as never }), /enabled must be a boolean/);
-    await assert.rejects(() => sup.applyEndpointMutation(id, { enabled: 1 as never }), /enabled must be a boolean/);
+    await assert.rejects(
+      () => sup.applyEndpointMutation(id, { enabled: "false" as never }),
+      /enabled must be a boolean/
+    );
+    await assert.rejects(
+      () => sup.applyEndpointMutation(id, { enabled: 1 as never }),
+      /enabled must be a boolean/
+    );
     // name type strict
-    await assert.rejects(() => sup.applyEndpointMutation(id, { name: 123 as never }), /name must be a string/);
+    await assert.rejects(
+      () => sup.applyEndpointMutation(id, { name: 123 as never }),
+      /name must be a string/
+    );
     assert.equal((await store.getEndpoint(id))?.name, "c3", "no partial apply");
   });
 
@@ -148,11 +179,18 @@ describe("agentPorts change-control (C1-C7)", () => {
     const p = await getFreePort();
     const id = await store.createEndpoint({ name: "c6", port: p, apiKeyId: "k-missing" });
     await sup.setAgentPortsKeyResolver(async () => null);
-    await assert.rejects(() => sup.startAgentListener(id), (e: unknown) => {
-      assert.ok(e instanceof sup.StartBlockedError);
-      return true;
-    });
-    assert.equal(sup.listRunningListeners().some((l) => l.id === id), false, "no listener bound");
+    await assert.rejects(
+      () => sup.startAgentListener(id),
+      (e: unknown) => {
+        assert.ok(e instanceof sup.StartBlockedError);
+        return true;
+      }
+    );
+    assert.equal(
+      sup.listRunningListeners().some((l) => l.id === id),
+      false,
+      "no listener bound"
+    );
   });
 
   test("C7: duplicate create (same port) → clear port-conflict error", async () => {
@@ -160,7 +198,10 @@ describe("agentPorts change-control (C1-C7)", () => {
     await store.ensureAgentEndpointsTable();
     const p = await getFreePort();
     await store.createEndpoint({ name: "c7a", port: p, apiKeyId: "k-a" });
-    await assert.rejects(() => store.createEndpoint({ name: "c7b", port: p, apiKeyId: "k-b" }), /already assigned/);
+    await assert.rejects(
+      () => store.createEndpoint({ name: "c7b", port: p, apiKeyId: "k-b" }),
+      /already assigned/
+    );
   });
 });
 
@@ -194,7 +235,7 @@ describe("agentPorts supervisor (real binds, real HTTP)", () => {
     await sup.setAgentPortsKeyResolver(async (keyId: string) =>
       keyId === "k-assign"
         ? { id: keyId, keyHash: createHash("sha256").update("sk-test-assigned").digest("hex") }
-        : null,
+        : null
     );
     await sup.startAgentListener(id);
 
@@ -260,7 +301,10 @@ describe("agentPorts supervisor (real binds, real HTTP)", () => {
     // resolver returns null = key deleted/disabled → start must be BLOCKED, no listener
     await sup.setAgentPortsKeyResolver(async () => null);
     await assert.rejects(() => sup.startAgentListener(id), sup.StartBlockedError);
-    assert.equal(sup.listRunningListeners().some((l) => l.id === id), false);
+    assert.equal(
+      sup.listRunningListeners().some((l) => l.id === id),
+      false
+    );
     // PRODUCTION path (no seam): real DB row that is revoked → blocked by fresh keyUsable check
     await sup.setAgentPortsKeyResolver(null);
     const { createApiKey, revokeApiKey } = await import("@/lib/db/apiKeys");
@@ -328,4 +372,3 @@ describe("agentPorts supervisor (real binds, real HTTP)", () => {
     assert.ok(sup.listRunningListeners().some((l) => l.port === p && l.status === "running"));
   });
 });
-

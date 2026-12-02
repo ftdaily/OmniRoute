@@ -1,4 +1,6 @@
+import { applyOpenRouterRouting } from "../services/openRouterRouting.ts";
 import { CORS_HEADERS } from "../utils/cors.ts";
+import { trackOpenRouterSpeech } from "../utils/speechUsage.ts";
 import { stripTrailingSlashes } from "../utils/urlSanitize.ts";
 /**
  * Audio Speech Handler (TTS)
@@ -35,12 +37,13 @@ import {
   upstreamErrorResponse,
 } from "../utils/audioResponse.ts";
 import { handleSyntxSpeech } from "./syntxAudio.ts";
+import { handleRenderhourSpeech } from "./renderhourSpeech.ts";
 import {
   UPSTREAM_MEDIA_LIMITS,
   downloadUpstreamMedia,
   upstreamAudioContentType,
   upstreamMediaErrorText,
-} from "@/shared/network/remoteImageFetch";
+} from "../utils/remoteMediaFetch.ts";
 import {
   getKieCallbackUrl,
   getKieErrorMessage,
@@ -913,6 +916,13 @@ function googleSpeechStyleOptions(body: Record<string, unknown>): {
  * @returns {Response}
  */
 /** @returns {Promise<unknown>} */
+function isOpenRouterSpeech(config: { id: string; baseUrl: string }): boolean {
+  return (
+    config.id === "openrouter" ||
+    URL.parse(config.baseUrl)?.href === "https://openrouter.ai/api/v1/audio/speech"
+  );
+}
+
 export async function handleAudioSpeech({
   body,
   credentials,
@@ -1067,6 +1077,10 @@ export async function handleAudioSpeech({
       return handleTortoiseSpeech(providerConfig, body);
     }
 
+    if (providerConfig.format === "renderhour-tts") {
+      return handleRenderhourSpeech({ providerConfig, body, modelId, credentials });
+    }
+
     if (providerConfig.format === "syntx-audio") {
       return handleSyntxSpeech({
         model: modelId,
@@ -1076,30 +1090,38 @@ export async function handleAudioSpeech({
     }
 
     // Default: OpenAI-compatible JSON → audio stream proxy (also used by Qwen3)
+    let upstreamBody: Record<string, unknown> = {
+      model: modelId,
+      input: body.input,
+      voice: body.voice || providerConfig.defaultVoice || "alloy",
+      response_format: normalizeSpeechResponseFormat(body.response_format),
+      speed: body.speed || 1.0,
+      ...(typeof body.instructions === "string" && body.instructions
+        ? { instructions: body.instructions }
+        : {}),
+    };
+    if (isOpenRouterSpeech(providerConfig)) {
+      const routing = await applyOpenRouterRouting(
+        { ...upstreamBody, provider: body.provider },
+        "audio"
+      );
+      if ("error" in routing) return errorResponse(routing.status, routing.error);
+      upstreamBody = routing.body;
+    }
     const res = await fetch(providerConfig.baseUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         ...buildAuthHeaders(providerConfig, token),
       },
-      body: JSON.stringify({
-        model: modelId,
-        input: body.input,
-        voice: body.voice || providerConfig.defaultVoice || "alloy",
-        response_format: normalizeSpeechResponseFormat(body.response_format),
-        speed: body.speed || 1.0,
-        // OpenAI's voice-steering field (gpt-4o-mini-tts, deAPI VoiceDesign); only sent when given.
-        ...(typeof body.instructions === "string" && body.instructions
-          ? { instructions: body.instructions }
-          : {}),
-      }),
+      body: JSON.stringify(upstreamBody),
     });
 
     if (!res.ok) {
       return upstreamErrorResponse(res, await res.text());
     }
 
-    return audioStreamResponse(res);
+    return trackOpenRouterSpeech(res, audioStreamResponse(res), providerConfig.baseUrl, token);
   } catch (err) {
     return audioErrorResponse(500, `Speech request failed: ${err.message}`);
   }

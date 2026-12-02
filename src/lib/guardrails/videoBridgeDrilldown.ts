@@ -219,11 +219,14 @@ async function normalizeJpegWithSharp(
   ) {
     validationFailure("Invalid drill-down JPEG frame signature");
   }
+  // Fork P2 (2.4): lazy sharp — never at module top, so idle servers skip
+  // the native import. Same string-split trick as transformersLocal.ts so
+  // Next's bundler cannot statically trace it.
+  // Loaded here, not at module load: the startup hook imports this module through the
+  // guardrails, and a runtime without a usable sharp binary must still boot (#21183).
+  // Outside the try, so a load failure is not reported as an invalid frame.
+  const sharp = (await loadSharp()).default;
   try {
-    // Fork P2 (2.4): lazy sharp — never at module top, so idle servers skip
-    // the native import. Same string-split trick as transformersLocal.ts so
-    // Next's bundler cannot statically trace it.
-    const sharp = (await loadSharp()).default;
     const image = sharp(data, {
       failOn: "warning",
       limitInputPixels: MAX_FRAME_DIMENSION * MAX_FRAME_DIMENSION,

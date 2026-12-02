@@ -9,7 +9,16 @@ fs.mkdirSync(path.resolve("_artifacts"), { recursive: true });
 const fixture = fs.mkdtempSync(path.resolve("_artifacts/cached-migration-"));
 const originalEnv = { ...process.env };
 for (const key of Object.keys(process.env)) delete process.env[key];
-for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "NODE_TEST_CONTEXT"]) {
+// Keep Node source maps hydrated during coverage of the dynamic imports.
+for (const key of [
+  "PATH",
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "NODE_V8_COVERAGE",
+  "NODE_TEST_CONTEXT",
+]) {
   if (originalEnv[key]) process.env[key] = originalEnv[key];
 }
 for (const key of ["DATA_DIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"]) {
@@ -210,7 +219,18 @@ test(
             "fixture-applied"
           );
         }
-        for (const version of ["206", "213", "214", "215", "216", "217", "218", "223", "228", "232"]) {
+        for (const version of [
+          "206",
+          "213",
+          "214",
+          "215",
+          "216",
+          "217",
+          "218",
+          "223",
+          "228",
+          "232",
+        ]) {
           assert.ok(
             db
               .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?")

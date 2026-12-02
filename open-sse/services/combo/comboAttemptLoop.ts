@@ -64,6 +64,7 @@ import {
 } from "./comboPredicates.ts";
 import { collectCircuitOpenExclusions, evaluateExecuteTargetGates } from "./executeTargetGates.ts";
 import { executeTargetAttempt } from "./executeTargetAttempt.ts";
+import { wrapComboAttemptForResume } from "./streamCheckpointAttempt.ts";
 import type { ResolvedComboTarget } from "./types.ts";
 import { buildComboDiag } from "./executeTargetClassify.ts";
 import { attemptCompatRejectedFallback } from "./comboCompatFallback.ts";
@@ -214,6 +215,18 @@ export type DispatchWithCooldownRetryExtra = {
 };
 
 /**
+ * The cooldown budget a wait may use now. A wait that cannot end before the combo
+ * deadline only re-enters the target loop to find it expired, which turns a pool
+ * that dispatched nothing into a silent 504 (#18998). A timeout of 0 sets no deadline.
+ */
+function resolveCooldownWaitBudgetMs(extra: DispatchWithCooldownRetryExtra): number {
+  const budgetLeftMs = extra.comboCooldownBudgetLeftMs.current;
+  if (extra.comboTimeoutMs <= 0) return budgetLeftMs;
+  const timeLeftMs = extra.comboStartTime + extra.comboTimeoutMs - Date.now();
+  return Math.min(budgetLeftMs, Math.max(0, timeLeftMs));
+}
+
+/**
  * Dispatches ordered targets with bounded set and cooldown retries, returning the first
  * success or terminal response, or an aggregate failure when eligible targets are exhausted.
  */
@@ -274,8 +287,10 @@ export async function dispatchWithCooldownRetry(opts: {
       // too — it equals the index of the target that ends up serving, i.e. the
       // value exposed as `X-OmniRoute-Fallback-Attempts`.
       state.fallbackCount = 0;
+      state.deadlineFailures = 0;
       state.recordedAttempts = 0;
       state.comboErrors = [];
+      state.reasoningCheckpoint = null;
 
       // QA P0: the sanitized diagnostic trace (pool size + this set-try's exhausted
       // providers/connections + attempt order + terminal reason + recovery hint) is
@@ -377,7 +392,7 @@ export async function dispatchWithCooldownRetry(opts: {
       const executeTarget = async (i: number): Promise<ExecuteTargetResult> => {
         const gate = await extra.evaluateGates({ index: i, state, deps });
         if (gate.kind === "skip") return gate.result;
-        return extra.executeAttempt({
+        const attempted = await extra.executeAttempt({
           index: i,
           state,
           deps: {
@@ -393,6 +408,14 @@ export async function dispatchWithCooldownRetry(opts: {
           targetForAttempt: gate.targetForAttempt,
           profile: gate.profile,
           protectedPriorityTarget: gate.protectedPriorityTarget,
+        });
+        return wrapComboAttemptForResume(attempted, {
+          index: i,
+          state,
+          deps,
+          targetForAttempt: gate.targetForAttempt,
+          protectedPriorityTarget: gate.protectedPriorityTarget,
+          evaluateGates: extra.evaluateGates,
         });
       };
 
@@ -506,7 +529,8 @@ export async function dispatchWithCooldownRetry(opts: {
           Date.now() - extra.comboStartTime >= extra.comboTimeoutMs
         ) {
           state.comboExpired = true;
-          deps.log.info(
+          // Zero attempts means the budget went to waits, not upstream calls.
+          deps.log[state.recordedAttempts === 0 ? "warn" : "info"](
             "COMBO",
             `Combo global timeout (${extra.comboTimeoutMs}ms) reached after ` +
               `${i + 1}/${state.orderedTargets.length} targets (${state.recordedAttempts} attempted) — stopping`
@@ -644,7 +668,7 @@ export async function dispatchWithCooldownRetry(opts: {
           skippedForCircuitOpen: state.skippedForCircuitOpen,
           retryAfterMs: state.earliestCircuitOpenRetryMs,
           attempt: extra.comboCooldownAttempt.current,
-          budgetLeftMs: extra.comboCooldownBudgetLeftMs.current,
+          budgetLeftMs: resolveCooldownWaitBudgetMs(extra),
           settings: deps.resilienceSettings.comboCooldownWait,
         });
         if (circuitOpenWait.wait) {
@@ -674,7 +698,7 @@ export async function dispatchWithCooldownRetry(opts: {
           targets: state.orderedTargets,
           earliestRetryAfter: null,
           attempt: extra.comboCooldownAttempt.current,
-          budgetLeftMs: extra.comboCooldownBudgetLeftMs.current,
+          budgetLeftMs: resolveCooldownWaitBudgetMs(extra),
           settings: deps.resilienceSettings.comboCooldownWait,
           lookupLock: (provider, connectionId, target) => {
             const rawModel = parseModel(target?.modelStr ?? "").model || "";
@@ -878,7 +902,7 @@ export async function dispatchWithCooldownRetry(opts: {
           targets: state.orderedTargets,
           earliestRetryAfter: state.earliestRetryAfter,
           attempt: extra.comboCooldownAttempt.current,
-          budgetLeftMs: extra.comboCooldownBudgetLeftMs.current,
+          budgetLeftMs: resolveCooldownWaitBudgetMs(extra),
           settings: deps.resilienceSettings.comboCooldownWait,
           // Key each lookup on the TARGET's own model: quota-share combos are
           // single-model/multi-account (so this is identical to the previous

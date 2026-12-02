@@ -11,6 +11,7 @@ import { randomUUID } from "crypto";
  *   and xquik-search (direct X API search — explicit or credentialed fallback)
  *   and anysearch-search (free public web search — fallback-only)
  *   and parallel-search (Parallel Search API — web only)
+ *   and keenable-search (Keenable: keyless by default, optional key; fallback-only)
  *
  * Request format:
  * {
@@ -22,7 +23,7 @@ import { randomUUID } from "crypto";
  */
 
 export { resolveSearchBaseUrl, SearchBaseUrlOverrideError } from "./search/baseUrl.ts";
-import { resolveSearchBaseUrl } from "./search/baseUrl.ts";
+import { resolveSearchBaseUrl, searchBaseUrlGuard } from "./search/baseUrl.ts";
 import type { SearchUsage } from "./search/reportedCost.ts";
 import {
   getSearchProvider,
@@ -39,6 +40,13 @@ import * as xquikSearch from "./search/xquikSearch.ts";
 import * as anysearchSearch from "./search/anysearchSearch.ts";
 import * as kimiSearch from "./search/kimiSearch.ts";
 import * as parallelSearch from "./search/parallelSearch.ts";
+import * as keenableSearch from "./search/keenableSearch.ts";
+import { AIMLAPI_SEARCH_PROVIDER_ID } from "../config/aimlapiToolbox.ts";
+import {
+  buildAimlapiSearchRequest,
+  normalizeAimlapiSearchResponse,
+} from "./search/aimlapiSearch.ts";
+import { executeCodexSearch } from "./search/codexSearch.ts";
 import { freeWebSearch } from "../services/freeWebSearch.ts";
 import { saveCallLog } from "@/lib/usageDb";
 import { safeOutboundFetch } from "@/shared/network/safeOutboundFetch";
@@ -152,8 +160,14 @@ function clampSearchTimeoutMs(
   return Math.min(MAX_SEARCH_TIMEOUT_MS, Math.max(floor, Math.floor(override)));
 }
 
-function resolveGlobalTimeoutMs(override?: number): number {
-  return clampSearchTimeoutMs(override, DEFAULT_GLOBAL_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS);
+function resolveGlobalTimeoutMs(override?: number, provider?: string, alternate?: string): number {
+  // An explicit operator budget still wins, including values below Codex's 60s.
+  const extendedProvider = [provider, alternate].find(
+    (id) => id === "codex-search" || id === AIMLAPI_SEARCH_PROVIDER_ID
+  );
+  const fallback =
+    getSearchProvider(extendedProvider ?? "")?.timeoutMs ?? DEFAULT_GLOBAL_TIMEOUT_MS;
+  return clampSearchTimeoutMs(override, fallback, MIN_SEARCH_TIMEOUT_MS);
 }
 
 // Non-retriable HTTP status codes — fail immediately, don't try alternate
@@ -728,7 +742,8 @@ function buildSearxngRequest(
   if (page) qp.set("pageno", String(page));
 
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (params.token) {
+  // The operator token never goes to a caller-chosen base URL.
+  if (params.token && searchBaseUrlGuard(config, params) !== "public-only") {
     headers["Authorization"] = `Bearer ${params.token}`;
   }
 
@@ -787,6 +802,8 @@ const requestBuilders: Record<string, SearchRequestBuilder> = {
   "xquik-search": xquikSearch.buildXquikSearchRequest,
   "anysearch-search": anysearchSearch.buildAnysearchSearchRequest,
   "parallel-search": parallelSearch.buildParallelSearchRequest,
+  "keenable-search": keenableSearch.buildKeenableSearchRequest,
+  [AIMLAPI_SEARCH_PROVIDER_ID]: buildAimlapiSearchRequest,
 };
 
 function buildRequest(
@@ -1396,7 +1413,8 @@ async function tryZaiMCPProvider(
 type SearchResponseNormalizer = (
   data: unknown,
   query: string,
-  searchType: string
+  searchType: string,
+  domainFilter?: string[]
 ) => { results: SearchResult[]; totalResults: number | null };
 
 const responseNormalizers: Record<string, SearchResponseNormalizer> = {
@@ -1421,16 +1439,21 @@ const responseNormalizers: Record<string, SearchResponseNormalizer> = {
   "xquik-search": (data) => xquikSearch.normalizeXquikSearchResponse(data, makeResult),
   "anysearch-search": (data) => anysearchSearch.normalizeAnysearchSearchResponse(data, makeResult),
   "parallel-search": (data) => parallelSearch.normalizeParallelSearchResponse(data, makeResult),
+  // Keenable cannot express exclusions or several includes upstream; it filters its results.
+  "keenable-search": (data, _query, _searchType, domainFilter) =>
+    keenableSearch.normalizeKeenableSearchResponse(data, makeResult, domainFilter),
+  [AIMLAPI_SEARCH_PROVIDER_ID]: (data) => normalizeAimlapiSearchResponse(data, makeResult),
 };
 
 function normalizeResponse(
   providerId: string,
   data: any,
   query: string,
-  searchType: string
+  searchType: string,
+  domainFilter?: string[]
 ): { results: SearchResult[]; totalResults: number | null } {
   const normalizer = responseNormalizers[providerId];
-  if (normalizer) return normalizer(data, query, searchType);
+  if (normalizer) return normalizer(data, query, searchType, domainFilter);
   return { results: [], totalResults: null };
 }
 
@@ -1505,7 +1528,7 @@ export async function handleSearch(options: SearchHandlerOptions): Promise<Searc
     providerTimeoutsMs,
   } = options;
   const startTime = Date.now();
-  const globalTimeoutMs = resolveGlobalTimeoutMs(timeoutMs);
+  const globalTimeoutMs = resolveGlobalTimeoutMs(timeoutMs, providerId, alternateProvider);
   const providerTimeoutOverride = clampSearchTimeoutMs(providerTimeoutsMs?.[providerId], 0, 1);
 
   // 1. Sanitize input
@@ -1784,6 +1807,15 @@ async function tryProvider(
 
   const { query, searchType, maxResults } = params;
 
+  if (config.id === "codex-search") {
+    return executeCodexSearch(
+      config,
+      { ...params, token, providerSpecificData },
+      { connectionId, apiKeyId, globalStartTime, globalTimeoutMs },
+      makeResult
+    );
+  }
+
   if (config.id === "duckduckgo-free") {
     return tryDuckDuckGoFreeProvider(
       config,
@@ -1839,6 +1871,7 @@ async function tryProvider(
     config,
     url,
     init,
+    guard: searchBaseUrlGuard(config, { ...params, providerSpecificData }),
     controller,
     timer,
     query,
@@ -1850,6 +1883,7 @@ async function tryProvider(
     proxyLevel,
     log,
     costContext: { apiKeyId, providerSpecificData },
-    normalize: normalizeResponse,
+    normalize: (providerId, data, normalizedQuery, normalizedType) =>
+      normalizeResponse(providerId, data, normalizedQuery, normalizedType, params.domainFilter),
   });
 }

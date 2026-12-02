@@ -63,7 +63,9 @@ import {
   isOpencodeUserBlocked,
 } from "./opencodeGeoBlock.ts";
 import {
+  applyZenResponsesAuth,
   attemptFor,
+  credentialBaseUrlOverride,
   isGatedFreeTierRequest,
   isGoGeminiWire,
   isPremiumOpencodeModel,
@@ -73,7 +75,7 @@ import {
   rebuildJsonFromForcedStream,
   resolveFreeTierCredential,
   resolveGatedCredential,
-  surfaceFromBaseUrl,
+  surfaceForBaseUrls,
 } from "./opencodeFreeTierContract.ts";
 import {
   applyOpencodeOutputBudgetFloors,
@@ -425,7 +427,8 @@ export class OpencodeExecutor extends BaseExecutor {
     if (context) context.session = value;
     else this._sessionFallback = value;
   }
-  private _surface = () => surfaceFromBaseUrl(this.config?.baseUrl);
+  private _surface = (credentials?: ProviderCredentials | null) =>
+    surfaceForBaseUrls(credentials?.providerSpecificData?.baseUrl, this.config?.baseUrl);
 
   /** Free-tier retry context: the request-scoped contract state the retry helper needs. */
   private freeTierRetryCtx(input: ExecuteInput) {
@@ -433,7 +436,7 @@ export class OpencodeExecutor extends BaseExecutor {
     // request body, so read it back from there instead of a shared field.
     const attempt = attemptFor(input.body);
     return {
-      surface: this._surface(),
+      surface: this._surface(input.credentials),
       provider: this.provider,
       requestFormat: this._requestFormat,
       clientSession: this._clientSession,
@@ -1556,26 +1559,25 @@ export class OpencodeExecutor extends BaseExecutor {
     credentials: ProviderCredentials | null = null
   ) {
     void urlIndex;
-    void credentials;
-
-    // Off, unpublished or invalid: the registered base URL. A gated free-tier request keeps
-    // the inference contract's constant and never consults the catalog.
+    const surface = this._surface(credentials);
+    const customBase = credentialBaseUrlOverride(credentials?.providerSpecificData?.baseUrl);
+    // Off, unpublished or invalid: the registered base URL (or operator override).
+    // A gated free-tier request keeps the inference contract's constant and never consults the catalog.
     const base =
-      Boolean(model) && isGatedFreeTierRequest(this._surface(), this.provider, model)
+      Boolean(model) && isGatedFreeTierRequest(surface, this.provider, model)
         ? freeTierDispatchBase()
-        : (getPublishedBaseUrl(this.provider) ?? this.config.baseUrl);
-    return opencodeEndpointUrl(this._requestFormat, this._surface(), base, model, stream);
+        : (customBase ?? getPublishedBaseUrl(this.provider, model) ?? this.config.baseUrl);
+    const requestFormat = this._requestFormat ?? resolveOpencodeTargetFormat(this.provider, model);
+    return opencodeEndpointUrl(requestFormat, surface, base, model, stream);
   }
 
   /**
-   * #12633: OpenCode Zen's `/v1/responses` endpoint (reached when
-   * `_requestFormat === "openai-responses"`, e.g. Muse Spark Contributor
-   * models) requires `x-api-key`, not `Authorization: Bearer` — unlike the
-   * default `/chat/completions` endpoint on the same host, which accepts
-   * Bearer. Scoped by baseUrl (not provider id/alias) so this only applies to
-   * the main Zen host (`opencode` / `opencode-zen`, both `https://opencode.ai/zen/v1`)
-   * and never to opencode-go, which serves Responses-format models from a
-   * different upstream (`https://opencode.ai/zen/go/v1`) that expects Bearer.
+   * #12633 / #19315: OpenCode Zen's `/v1/responses` endpoint (reached when
+   * `_requestFormat === "openai-responses"`, e.g. Muse Spark, GPT-5.6, Grok
+   * models) expects `x-api-key` for the gated public lane, while OpenCode
+   * Console keys require `Authorization: Bearer` (otherwise answering 401
+   * "Missing API key."). For keyed requests we send both headers so both
+   * console and gateway contracts are satisfied.
    */
   private usesZenApiKeyAuth(): boolean {
     return this._requestFormat === "openai-responses" && this.config?.baseUrl === ZEN_BASE_URL;
@@ -1594,8 +1596,8 @@ export class OpencodeExecutor extends BaseExecutor {
     // A gated request rides buildUrl() to the anonymous /inference lane, which since
     // 2026-10-21 answers 403 "Model access is disabled" to a real API key while serving
     // `Bearer public` — the credential flips with the lane; see opencodeFreeTierContract.ts.
-    const gatedScope =
-      Boolean(model) && isGatedFreeTierRequest(this._surface(), this.provider, model);
+    const surface = this._surface(credentials);
+    const gatedScope = Boolean(model) && isGatedFreeTierRequest(surface, this.provider, model);
     const freeTier = gatedScope ? resolveFreeTierCredential() : null;
     // #8467: honor Extra API Keys rotation via BaseExecutor.resolveEffectiveKey.
     // Fall back to accessToken only when no apiKey/extras resolve to a key.
@@ -1604,9 +1606,11 @@ export class OpencodeExecutor extends BaseExecutor {
     );
 
     if (key) {
-      if (this._requestFormat === "claude" || this.usesZenApiKeyAuth()) {
+      if (this._requestFormat === "claude") {
         headers["x-api-key"] = key;
-      } else if (isGoGeminiWire(this._requestFormat, this._surface())) {
+      } else if (this.usesZenApiKeyAuth()) {
+        applyZenResponsesAuth(headers, key, gatedScope);
+      } else if (isGoGeminiWire(this._requestFormat, surface)) {
         headers["x-goog-api-key"] = key;
       } else {
         headers["Authorization"] = `Bearer ${key}`;
@@ -1644,7 +1648,7 @@ export class OpencodeExecutor extends BaseExecutor {
       forwardOpencodeClientHeaders(headers, clientHeaders ?? {}, {
         synthesizeRequestId: true,
         cliDefaults,
-        keepAgentUserAgent: this._surface() === "go" && !gatedScope, // #15311
+        keepAgentUserAgent: surface === "go" && !gatedScope, // #15311
         sessionBody: projectOpencodeSessionBody(body),
         reencodeSession: gatedScope,
         v2Fingerprint,
@@ -1744,7 +1748,7 @@ export class OpencodeExecutor extends BaseExecutor {
     const prepared = prepareFreeTierRequest(
       modifiedBody,
       this._requestFormat ?? resolveOpencodeTargetFormat(this.provider, model),
-      this._surface(),
+      this._surface(credentials),
       this.provider,
       model,
       this._clientSession,

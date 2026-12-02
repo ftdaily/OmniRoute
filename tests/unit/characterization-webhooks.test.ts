@@ -110,6 +110,8 @@ test("surface: event catalogue (values ↔ descriptions)", () => {
       "proxy.set_aside",
       "proxy.pool.exhausted",
       "provider.reset_redeemed",
+      "provider.exhausted",
+      "token.refresh_failed",
       "test.ping",
     ]
   );

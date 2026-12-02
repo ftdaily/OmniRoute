@@ -22,7 +22,8 @@ import { parseToolCallsFromText, serializeToolsToPrompt } from "../translator/we
 
 type JsonRecord = Record<string, unknown>;
 
-const CHATGPT_WEB_PAGE_URL = "https://chatgpt.com/?temporary-chat=true";
+/** The page every clean-room turn runs on: ChatGPT's temporary chat, which keeps no history. */
+export const CHATGPT_WEB_PAGE_URL = "https://chatgpt.com/?temporary-chat=true";
 const MAX_PROMPT_BYTES = 4 * 1024 * 1024;
 /**
  * ChatGPT Web rejects a single composer submission that is too large ("The message you
@@ -607,11 +608,16 @@ export function resolveChatGptWebBrowserAcquireTimeoutMs(
   return positiveTimeout(env.CHATGPT_WEB_BROWSER_ACQUIRE_TIMEOUT_MS, 45_000);
 }
 
+interface ChatGptWebSessionHandle {
+  session: ChatGptWebBrowserSession;
+  close(): Promise<void>;
+}
+
 async function acquireSessionPage(
   input: ChatGptWebSessionFactoryInput,
   digest: string,
   headless: boolean
-): Promise<ChatGptWebBrowserSession> {
+): Promise<ChatGptWebSessionHandle> {
   const timeoutMs = resolveChatGptWebBrowserAcquireTimeoutMs();
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -631,39 +637,39 @@ async function acquireSessionPage(
       // navigation between turns, which destroyed in-flight `page.evaluate` calls
       // ("Execution context was destroyed, most likely because of a navigation") and left the
       // composer unable to accept text. The pooled *context* still keeps cookies and warm state.
-      const page = await openPage(pooled);
-      return page;
+      return openPage(pooled);
     })();
     const timeout = new Promise<never>((_, reject) => {
       // Deliberately NOT unref'd: this bound must fire even when the pending browser
       // work holds no active libuv handle — an unresolved CDP call settles nothing,
       // so an unref'd timer lets the process exit silently instead of surfacing it.
-      timer = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `ChatGPT Web browser launch timed out after ${timeoutMs}ms ` +
-                `(headless=${headless}). The browser could not be started or reach chatgpt.com.`
-            )
-          ),
-        timeoutMs
-      );
+      timer = setTimeout(() => {
+        // A late page has no request to own its cleanup.
+        void acquire.then((page) => page.close()).catch(() => {});
+        reject(
+          new Error(
+            `ChatGPT Web browser launch timed out after ${timeoutMs}ms ` +
+              `(headless=${headless}). The browser could not be started or reach chatgpt.com.`
+          )
+        );
+      }, timeoutMs);
     });
     const page = await Promise.race([acquire, timeout]);
-    return new PlaywrightChatGptWebBrowserSession(page, {
+    const session = new PlaywrightChatGptWebBrowserSession(page, {
       pageUrl: CHATGPT_WEB_PAGE_URL,
       selection: input.selection,
-      // Per-turn page: close it on cleanup so reused contexts do not accumulate pages.
-      closePageOnCleanup: true,
     });
+    return { session, close: () => page.close().catch(() => {}) };
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
 
-async function createDefaultSession(
-  input: ChatGptWebSessionFactoryInput
-): Promise<ChatGptWebBrowserSession> {
+async function acquireTurnSession(
+  input: ChatGptWebSessionFactoryInput,
+  createSession: ChatGptWebExecutorAdapterDeps["createSession"]
+): Promise<ChatGptWebSessionHandle> {
+  if (createSession) return { session: await createSession(input), async close() {} };
   return acquireSessionPage(input, chatGptWebPoolDigest(input), resolveChatGptWebHeadless());
 }
 
@@ -920,7 +926,6 @@ export async function executeChatGptWebCleanRoom(
       optionalString(providerData?.chromeExecutablePath)
     ),
   };
-  const createSession = deps.createSession ?? createDefaultSession;
   const runTurn = deps.runTurn ?? runChatGptWebBrowserTurn;
 
   // One retry on a fresh context: the app-shell redirect is transient and a reused
@@ -935,7 +940,7 @@ export async function executeChatGptWebCleanRoom(
     let lastError: unknown;
     let correctedPrompt: string | null = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const session = await createSession(sessionInput);
+      const { session, close } = await acquireTurnSession(sessionInput, deps.createSession);
       try {
         const result = await runTurn(session, {
           prompt: correctedPrompt ?? prepared.prompt,
@@ -966,6 +971,8 @@ export async function executeChatGptWebCleanRoom(
         // Drop the pooled context so the retry gets a brand-new page and handshake. Safe while
         // this request holds the turn lock: no sibling turn is using the context.
         await releaseBrowserContext(poolKey).catch(() => {});
+      } finally {
+        await close();
       }
     }
     throw lastError;

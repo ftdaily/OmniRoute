@@ -17,6 +17,7 @@ import {
   normalizeProviderSpecificData,
   sanitizeProviderSpecificDataForResponse,
 } from "@/lib/providers/requestDefaults";
+import { trackCompatibleHeaderOverrides } from "@/lib/providers/compatibleNodeHeaders";
 import {
   buildClaudeExtraUsageStateClearUpdate,
   isClaudeExtraUsageBlockEnabled,
@@ -46,6 +47,26 @@ import { chatGptWebStorageStateFromCookieHeader } from "@omniroute/open-sse/util
 import { applyOperatorActivationIntent } from "@/lib/providers/operatorDisable";
 import { parseM365RefreshToken } from "@/lib/providers/m365RefreshToken";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error.ts";
+import { getQuotaCacheState } from "@/domain/quotaCacheState";
+import { retireUnreportedQuotaWindows } from "@/domain/quotaSnapshotPersistence";
+
+// providerSpecificData keys only server-side writers set (key rotation health, Antigravity
+// verification state, Alibaba free-tier quota state, custom header origins). A form loaded earlier carries
+// stale copies, so PUT keeps the stored value and ignores whatever the client sends.
+const SERVER_OWNED_PSD_KEY =
+  /^(apiKeyHealth|verification(Url|At|CooldownUntil)|alibaba(No)?Free.*|customHeaderOverrideNames)$/;
+
+function keepServerOwnedPsd(
+  merged: Record<string, unknown>,
+  existing: Record<string, unknown>
+): void {
+  for (const key of Object.keys(merged)) {
+    if (SERVER_OWNED_PSD_KEY.test(key) && !(key in existing)) delete merged[key];
+  }
+  for (const key of Object.keys(existing)) {
+    if (SERVER_OWNED_PSD_KEY.test(key)) merged[key] = structuredClone(existing[key]);
+  }
+}
 
 function normalizeCodexLimitPolicy(
   incoming: unknown,
@@ -235,7 +256,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
               error:
                 error instanceof Error
                   ? error.message
-                  : "Die ChatGPT-Browserprüfung konnte nicht abgeschlossen werden.",
+                  : "The ChatGPT browser validation could not be completed.",
             },
             { status: 400 }
           );
@@ -323,6 +344,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         );
       }
       const mergedPsd = { ...existingPsd, ...incomingPsd };
+      keepServerOwnedPsd(mergedPsd, existingPsd);
       if (m365Token.data.refreshToken) delete mergedPsd.refreshToken;
       delete mergedPsd.validationId;
       delete mergedPsd.runtimeKey;
@@ -338,8 +360,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         }
       }
 
-      updateData.providerSpecificData =
-        normalizeProviderSpecificData(existing.provider, mergedPsd) || {};
+      const normalizedPsd = normalizeProviderSpecificData(existing.provider, mergedPsd) || {};
+      trackCompatibleHeaderOverrides(existing.provider, incomingPsd, existingPsd, normalizedPsd);
+      updateData.providerSpecificData = normalizedPsd;
 
       const psd = updateData.providerSpecificData as Record<string, any>;
       if (psd.apiKeyHealth) {
@@ -425,6 +448,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const updated = await updateProviderConnection(id, updateData);
+
+    // A new key starts with a clean quota state: the old key's exhausted snapshot must not pause
+    // it, in this process (cache entry) or after a restart (snapshot hydration). History stays.
+    if (updated && updateData.apiKey !== undefined && updateData.apiKey !== existing.apiKey) {
+      const { cache } = getQuotaCacheState();
+      retireUnreportedQuotaWindows(id, existing.provider, {}, cache.get(id) ?? null);
+      cache.delete(id);
+    }
 
     if (isActive === true && existing.provider === "codex") {
       // Await catalog repair so the next request can use a newly enabled account.

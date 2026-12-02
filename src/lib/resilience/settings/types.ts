@@ -234,12 +234,21 @@ export interface ProviderQuotaOverrideSettings {
   concurrency?: number;
   /** Shared concurrency cap across every connection for this provider. */
   providerConcurrency?: number;
+  /** Default per-connection cap when maxConcurrent is unset or zero. */
+  defaultConnectionConcurrency?: number;
   /**
    * Fixed connection cooldown (seconds) after a rate-limit error when the upstream sent no
    * retry hint. Replaces the scaled exponential backoff for this provider; a per-connection
    * `rotationOverrides.rateLimitResetSeconds` still wins. Missing = engine default ("Auto").
    */
   rateLimitCooldownSeconds?: number;
+  /**
+   * Internal ceiling (seconds, 1..2_592_000) on a NEW wait derived from this provider's upstream
+   * `Retry-After` header. Missing = no cap (legacy behavior). It never shortens waits already
+   * stored, explicit rule cooldowns, quota-window paths (daily/weekly/session) or a valid
+   * `X-RateLimit-Reset`, and it does not touch the client-facing Retry-After ceiling.
+   */
+  retryAfterHeaderMaxSeconds?: number;
 }
 
 export interface StreamRecoverySettings {
@@ -277,12 +286,24 @@ export interface StreamThroughputWatchdogSettings {
   minUsefulBytes: number;
 }
 
+/** Opt-in preferred-account response-start failover, available to API-key-preferred connections across chat providers. */
+export interface PreferredAccountFailoverSettings {
+  enabled: boolean;
+  /** Default response-start deadline in milliseconds for other providers. */
+  defaultTimeoutMs: number;
+  /** Exact provider ID -> milliseconds; 0 disables the policy for that provider. */
+  providerTimeoutsMs: Record<string, number>;
+  /** provider/model or provider/model* -> milliseconds; 0 disables. */
+  modelTimeoutsMs: Record<string, number>;
+}
+
 /** Controls sanitized timing of the real Antigravity physical HTTP sends. */
 export interface AntigravityTimingTelemetrySettings {
   enabled: boolean;
 }
 
 export interface ResilienceSettings {
+  preferredAccountFailover: PreferredAccountFailoverSettings;
   antigravityTimingTelemetry: AntigravityTimingTelemetrySettings;
   requestQueue: RequestQueueSettings;
   connectionCooldown: Record<AuthCategory, ConnectionCooldownProfileSettings>;
@@ -301,6 +322,7 @@ export interface ResilienceSettings {
 }
 
 export interface ResilienceSettingsPatch {
+  preferredAccountFailover?: Partial<PreferredAccountFailoverSettings>;
   antigravityTimingTelemetry?: Partial<AntigravityTimingTelemetrySettings>;
   requestQueue?: Partial<RequestQueueSettings>;
   connectionCooldown?: Partial<Record<AuthCategory, Partial<ConnectionCooldownProfileSettings>>>;

@@ -357,6 +357,7 @@ export function initAuditLog() {
  * @param {string} [entry.target] - What was affected
  * @param {Object|string} [entry.details] - Additional details
  * @param {string} [entry.ipAddress] - Client IP
+ * @returns {boolean} Whether the entry was written. It never throws: a failed write returns false.
  */
 export function logAuditEvent(entry: {
   action: string;
@@ -369,9 +370,9 @@ export function logAuditEvent(entry: {
   status?: string;
   requestId?: string;
   createdAt?: string;
-}) {
+}): boolean {
   const db = getDb();
-  if (!db) return;
+  if (!db) return false;
 
   try {
     ensureAuditLogSchema(db);
@@ -410,8 +411,10 @@ export function logAuditEvent(entry: {
       entry.requestId || null,
       serializeAuditValue(metadataSource)
     );
+    return true;
   } catch {
-    // Silently fail — audit logging should never break the main flow
+    // Audit logging must never break the main flow; the caller decides whether to warn.
+    return false;
   }
 }
 
@@ -763,6 +766,7 @@ export async function cleanupExpiredLogs() {
   const mcpCutoff = new Date(Date.now() - mcpAuditRetentionDays * day).toISOString();
 
   let deletedUsage = 0;
+  let usageRollupFailed = false;
   let deletedCallLogs = 0;
   let deletedProxyLogs = 0;
   let deletedRequestDetailLogs = 0;
@@ -772,10 +776,40 @@ export async function cleanupExpiredLogs() {
   let trimmedProxyLogs = 0;
 
   try {
-    const r1 = db.prepare("DELETE FROM usage_history WHERE timestamp < ?").run(usageCutoff);
-    deletedUsage = r1.changes;
-  } catch {
-    /* table may not exist */
+    const { tableExists, deleteWholeDaysBefore } = await import("../db/cleanup/usagePurge");
+    if (tableExists("usage_history")) {
+      // This pass runs at boot, before the periodic retention job, and the rows it
+      // removes are the only source daily_usage_summary and daily_team_usage_summary
+      // are built from. Roll them up first, or that usage leaves the summaries with
+      // the rows. A rollup that fails or reports errors leaves the rows alone instead
+      // of dropping them uncounted; the next pass collects them once it can roll up.
+      // Rollup and delete share cleanupUsageHistory()'s whole-day boundary: a rollup
+      // replaces a day's totals, so deleting part of a day would let the next rollup
+      // rebuild that day from the remaining rows only.
+      const usageCutoffDate = usageCutoff.split("T")[0];
+      let rolledUp = false;
+      try {
+        const { rollupUsageHistoryBeforeDate } = await import("../usage/aggregateHistory");
+        const rollup = await rollupUsageHistoryBeforeDate(usageCutoffDate);
+        rolledUp = rollup.errors === 0;
+        if (!rolledUp) {
+          console.error("[compliance] usage rollup reported errors; usage_history rows are kept");
+        }
+      } catch (error) {
+        console.error("[compliance] usage rollup failed; usage_history rows are kept", error);
+      }
+      // A skipped deletion is audited as partial, not success.
+      usageRollupFailed = !rolledUp;
+      if (rolledUp) {
+        try {
+          deletedUsage = await deleteWholeDaysBefore("usage_history", "timestamp", usageCutoffDate);
+        } catch (error) {
+          console.error("[compliance] could not delete old usage_history rows", error);
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[compliance] could not reach usage_history", error);
   }
 
   try {
@@ -854,8 +888,9 @@ export async function cleanupExpiredLogs() {
     actor: "system",
     target: "log-retention",
     resourceType: "maintenance",
-    status: "success",
+    status: usageRollupFailed ? "partial" : "success",
     details: {
+      usageRollupFailed,
       deletedUsage,
       deletedCallLogs,
       deletedProxyLogs,

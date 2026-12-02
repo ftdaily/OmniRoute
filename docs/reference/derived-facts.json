@@ -1,0 +1,412 @@
+{
+  "schemaVersion": 1,
+  "version": "3.8.55",
+  "providers": 395,
+  "providerReferenceTotal": 395,
+  "migrations": 262,
+  "locales": 67,
+  "routingStrategies": 22,
+  "scoringFactors": 16,
+  "coverageFloors": {
+    "statements": 67.33,
+    "lines": 67.33,
+    "functions": 72.02,
+    "branches": 65.08
+  },
+  "executors": 180,
+  "oauthProviders": 32,
+  "a2aSkills": 6,
+  "cloudAgents": 4,
+  "code": {
+    "freeSteady": 117261000,
+    "entries": 507,
+    "freeFirst": 191761000,
+    "freeGated": 6000000,
+    "freePools": 32,
+    "engines": 13,
+    "cliTotal": 39,
+    "cliCode": 28,
+    "cliAgent": 11,
+    "mcpTools": 117,
+    "mcpScopes": 33,
+    "providers": 395,
+    "freeForever": 44,
+    "modePacks": [
+      "ship-fast",
+      "cost-saver",
+      "quality-first",
+      "offline-friendly",
+      "reliability-first",
+      "chaos-mode"
+    ],
+    "catalogDate": "2026-11-27",
+    "sortBy": "reliability",
+    "intelligentKeys": 16,
+    "hardStop": 44,
+    "trainsOnPrompts": 26,
+    "freeTierCount": 66,
+    "freeTierReg": 66,
+    "manifestFreeTier": 66,
+    "freeTierBudget": {
+      "steady": 117261000,
+      "first": 191761000,
+      "boost": 48000000,
+      "gated": 6000000,
+      "poolCount": 32,
+      "modelCount": 507,
+      "discontinued": 184,
+      "avoidProviders": 12,
+      "pools": [
+        {
+          "provider": "groq",
+          "name": "Groq",
+          "tokens": 24000000,
+          "caps": 4
+        },
+        {
+          "provider": "api-airforce",
+          "name": "Api.airforce",
+          "tokens": 24000000,
+          "caps": 0
+        },
+        {
+          "provider": "cloudflare-ai",
+          "name": "Cloudflare Workers AI",
+          "tokens": 22700000,
+          "caps": 0
+        },
+        {
+          "provider": "xkiro",
+          "name": "xKiro",
+          "tokens": 15000000,
+          "caps": 0
+        },
+        {
+          "provider": "zylo-api",
+          "name": "Zylo API",
+          "tokens": 6000000,
+          "caps": 0
+        },
+        {
+          "provider": "requesty",
+          "name": "Requesty",
+          "tokens": 4800000,
+          "caps": 0
+        },
+        {
+          "provider": "routeway",
+          "name": "Routeway",
+          "tokens": 4800000,
+          "caps": 0
+        },
+        {
+          "provider": "gitlawb",
+          "name": "Gitlawb Opengateway",
+          "tokens": 3600000,
+          "caps": 0
+        },
+        {
+          "provider": "onomeo",
+          "name": "onomeo",
+          "tokens": 3456000,
+          "caps": 0
+        },
+        {
+          "provider": "dgrid",
+          "name": "DGrid",
+          "tokens": 2400000,
+          "caps": 0
+        },
+        {
+          "provider": "naga-ac",
+          "name": "Naga.ac",
+          "tokens": 2400000,
+          "caps": 0
+        },
+        {
+          "provider": "bazaarlink",
+          "name": "BazaarLink",
+          "tokens": 1440000,
+          "caps": 0
+        },
+        {
+          "provider": "openrouter",
+          "name": "OpenRouter",
+          "tokens": 1200000,
+          "caps": 0
+        },
+        {
+          "provider": "cohere",
+          "name": "Cohere",
+          "tokens": 800000,
+          "caps": 0
+        },
+        {
+          "provider": "sambanova",
+          "name": "SambaNova",
+          "tokens": 480000,
+          "caps": 0
+        },
+        {
+          "provider": "morph",
+          "name": "Morph",
+          "tokens": 160000,
+          "caps": 0
+        },
+        {
+          "provider": "kiro",
+          "name": "Kiro AI",
+          "tokens": 25000,
+          "caps": 0
+        }
+      ],
+      "oneTime": [
+        {
+          "provider": "glm-cn",
+          "v": 20000000
+        },
+        {
+          "provider": "doubao",
+          "v": 15000000
+        },
+        {
+          "provider": "ai21",
+          "v": 10000000
+        },
+        {
+          "provider": "longcat",
+          "v": 10000000
+        },
+        {
+          "provider": "deepseek",
+          "v": 5000000
+        },
+        {
+          "provider": "hyperbolic",
+          "v": 5000000
+        },
+        {
+          "provider": "nscale",
+          "v": 5000000
+        },
+        {
+          "provider": "deepinfra",
+          "v": 1000000
+        },
+        {
+          "provider": "fireworks",
+          "v": 1000000
+        },
+        {
+          "provider": "qoder",
+          "v": 1000000
+        },
+        {
+          "provider": "scaleway",
+          "v": 1000000
+        },
+        {
+          "provider": "novita",
+          "v": 500000
+        }
+      ],
+      "uncappedNames": [
+        "Agnes AI",
+        "Baidu",
+        "Gemini",
+        "GLM Coding",
+        "Kilo Gateway",
+        "NVIDIA NIM",
+        "SEA-LION",
+        "Token Harbor"
+      ],
+      "gatedProviderNames": ["ModelScope"]
+    },
+    "headlineSteady": 117236000,
+    "headlineFirst": 180736000,
+    "headlineGated": 6000000,
+    "headlineSocialGated": 15000000,
+    "rowSumLive": 219000000,
+    "rowSumRetired": 11193500000,
+    "rowSumTotal": 11412500000,
+    "rowSumRetiredShare": 0.9808,
+    "freeProviders": {
+      "total": 54,
+      "apiKey": 48,
+      "keyless": 5,
+      "toolAccount": 1,
+      "webChat": 0
+    },
+    "freeModels": 219,
+    "freeAccessRows": 252,
+    "freePublishedPools": 19,
+    "hasFreeProviders": 144,
+    "freeSearchProviders": 8,
+    "freeAudioProviders": 1,
+    "headlineSteadyLabel": "~117M",
+    "headlineFirstLabel": "~181M",
+    "rowSumLiveLabel": "~219M",
+    "rowSumTotalLabel": "~11.4B",
+    "publicFreeTierBudget": {
+      "steady": 117236000,
+      "first": 180736000,
+      "boost": 48000000,
+      "gated": 6000000,
+      "poolCount": 22,
+      "modelCount": 436,
+      "discontinued": 184,
+      "avoidProviders": 0,
+      "pools": [
+        {
+          "provider": "groq",
+          "name": "Groq",
+          "tokens": 24000000,
+          "caps": 4
+        },
+        {
+          "provider": "api-airforce",
+          "name": "Api.airforce",
+          "tokens": 24000000,
+          "caps": 0
+        },
+        {
+          "provider": "cloudflare-ai",
+          "name": "Cloudflare Workers AI",
+          "tokens": 22700000,
+          "caps": 0
+        },
+        {
+          "provider": "xkiro",
+          "name": "xKiro",
+          "tokens": 15000000,
+          "caps": 0
+        },
+        {
+          "provider": "zylo-api",
+          "name": "Zylo API",
+          "tokens": 6000000,
+          "caps": 0
+        },
+        {
+          "provider": "requesty",
+          "name": "Requesty",
+          "tokens": 4800000,
+          "caps": 0
+        },
+        {
+          "provider": "routeway",
+          "name": "Routeway",
+          "tokens": 4800000,
+          "caps": 0
+        },
+        {
+          "provider": "gitlawb",
+          "name": "Gitlawb Opengateway",
+          "tokens": 3600000,
+          "caps": 0
+        },
+        {
+          "provider": "onomeo",
+          "name": "onomeo",
+          "tokens": 3456000,
+          "caps": 0
+        },
+        {
+          "provider": "dgrid",
+          "name": "DGrid",
+          "tokens": 2400000,
+          "caps": 0
+        },
+        {
+          "provider": "naga-ac",
+          "name": "Naga.ac",
+          "tokens": 2400000,
+          "caps": 0
+        },
+        {
+          "provider": "bazaarlink",
+          "name": "BazaarLink",
+          "tokens": 1440000,
+          "caps": 0
+        },
+        {
+          "provider": "openrouter",
+          "name": "OpenRouter",
+          "tokens": 1200000,
+          "caps": 0
+        },
+        {
+          "provider": "cohere",
+          "name": "Cohere",
+          "tokens": 800000,
+          "caps": 0
+        },
+        {
+          "provider": "sambanova",
+          "name": "SambaNova",
+          "tokens": 480000,
+          "caps": 0
+        },
+        {
+          "provider": "morph",
+          "name": "Morph",
+          "tokens": 160000,
+          "caps": 0
+        }
+      ],
+      "oneTime": [
+        {
+          "provider": "glm-cn",
+          "v": 20000000
+        },
+        {
+          "provider": "doubao",
+          "v": 15000000
+        },
+        {
+          "provider": "longcat",
+          "v": 10000000
+        },
+        {
+          "provider": "deepseek",
+          "v": 5000000
+        },
+        {
+          "provider": "hyperbolic",
+          "v": 5000000
+        },
+        {
+          "provider": "nscale",
+          "v": 5000000
+        },
+        {
+          "provider": "deepinfra",
+          "v": 1000000
+        },
+        {
+          "provider": "qoder",
+          "v": 1000000
+        },
+        {
+          "provider": "scaleway",
+          "v": 1000000
+        },
+        {
+          "provider": "novita",
+          "v": 500000
+        }
+      ],
+      "uncappedNames": [
+        "Agnes AI",
+        "Baidu",
+        "Gemini",
+        "GLM Coding",
+        "Kilo Gateway",
+        "NVIDIA NIM",
+        "SEA-LION",
+        "Token Harbor"
+      ],
+      "gatedProviderNames": ["ModelScope"]
+    }
+  }
+}

@@ -11,12 +11,24 @@
  * Revocation reconciler: ONE bounded unref'd timer + CRUD hook stop listeners
  * on key disable/delete and destroy tracked active upstream streams.
  */
-import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { createHash } from "node:crypto";
 import { getDbInstance } from "@/lib/db/core";
 import { getRuntimePorts } from "@/lib/runtime/ports";
 import { getApiBridgeTimeoutConfig } from "@/shared/utils/runtimeTimeouts";
-import { getEndpoint, setEndpointStatus, listEndpoints, updateEndpoint, type AgentEndpoint } from "./store";
+import {
+  getEndpoint,
+  setEndpointStatus,
+  listEndpoints,
+  updateEndpoint,
+  type AgentEndpoint,
+} from "./store";
 import { validateName, validatePort, resolveBindHost } from "./ports";
 import { timingSafeCompare } from "@/shared/utils/timingSafeCompare";
 
@@ -36,7 +48,9 @@ type Registry = {
   pendingStarts: Map<string, Promise<void>>;
   activeStreams: Map<string, Set<UpstreamStream>>;
   keyResolver:
-    | ((apiKeyId: string) => Promise<{ id: string; keyHash: string | null; key?: string | null } | null>)
+    | ((
+        apiKeyId: string
+      ) => Promise<{ id: string; keyHash: string | null; key?: string | null } | null>)
     | null;
   upstreamPortOverride: number | null; // test seam ONLY — port number, never a URL
   reconcileTimer: NodeJS.Timeout | null;
@@ -58,9 +72,7 @@ function reg(): Registry {
 }
 
 /** Test seam: override the api_key_id → (id, keyHash|legacy key) row source. Production uses fresh SQLite. */
-export function setAgentPortsKeyResolver(
-  resolver: Registry["keyResolver"],
-): void {
+export function setAgentPortsKeyResolver(resolver: Registry["keyResolver"]): void {
   reg().keyResolver = resolver;
 }
 
@@ -95,9 +107,7 @@ function upstreamBase(): string {
 }
 
 // ---- path handling: literal /v1 only, decode-normalized, traversal forbidden, query preserved ----
-export function normalizeProxyTarget(
-  rawUrl: string,
-): { path: string; search: string } | null {
+export function normalizeProxyTarget(rawUrl: string): { path: string; search: string } | null {
   let pathname: string;
   let search: string;
   try {
@@ -122,10 +132,22 @@ export function normalizeProxyTarget(
 }
 
 const HOP_BY_HOP = new Set([
-  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
-  "trailer", "transfer-encoding", "upgrade", "host", "via",
-  "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port",
-  "x-real-ip", "forwarded",
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+  "host",
+  "via",
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "x-forwarded-port",
+  "x-real-ip",
+  "forwarded",
 ]);
 
 const CREDENTIAL_HEADERS = new Set(["authorization", "x-api-key", "x-goog-api-key"]);
@@ -165,7 +187,7 @@ function freshAssignedKeyRow(apiKeyId: string): KeyRow | null {
     const row = db
       .prepare(
         `SELECT id, key_hash, key, is_active, revoked_at, expires_at, is_banned
-         FROM api_keys WHERE id = ?`,
+         FROM api_keys WHERE id = ?`
       )
       .get(apiKeyId) as KeyRow | undefined;
     return row ?? null;
@@ -185,8 +207,12 @@ function keyUsable(row: KeyRow): boolean {
   return true;
 }
 
-function presentedKeyMatches(row: { keyHash: string | null; key?: string | null }, presented: string): boolean {
-  if (row.keyHash) return timingSafeCompare(createHash("sha256").update(presented).digest("hex"), row.keyHash);
+function presentedKeyMatches(
+  row: { keyHash: string | null; key?: string | null },
+  presented: string
+): boolean {
+  if (row.keyHash)
+    return timingSafeCompare(createHash("sha256").update(presented).digest("hex"), row.keyHash);
   if (row.key) return timingSafeCompare(presented, row.key); // legacy plaintext fallback (existing repo auth behavior)
   return false;
 }
@@ -195,7 +221,9 @@ function extractPresentedKey(req: IncomingMessage): { key: string; ambiguous: bo
   const auth = req.headers.authorization;
   const xapi = req.headers["x-api-key"];
   const goog = req.headers["x-goog-api-key"];
-  const channels = [auth, xapi, goog].filter((v) => typeof v === "string" && String(v).trim()).length;
+  const channels = [auth, xapi, goog].filter(
+    (v) => typeof v === "string" && String(v).trim()
+  ).length;
   if (channels > 1) return { key: "", ambiguous: true };
   if (typeof auth === "string" && auth.startsWith("Bearer ")) {
     const k = auth.slice(7).trim();
@@ -218,32 +246,28 @@ async function proxyToUpstream(
   res: ServerResponse,
   target: { path: string; search: string },
   presentedKey: string,
-  endpointId: string,
+  endpointId: string
 ): Promise<void> {
   const url = new URL(target.path + target.search, upstreamBase());
   const headers = buildUpstreamHeaders(req, presentedKey);
   const streams = reg().activeStreams.get(endpointId);
 
   await new Promise<void>((resolve) => {
-    const upstreamReq = httpRequest(
-      url,
-      { method: req.method, headers },
-      (upstreamRes) => {
-        const respHeaders: Record<string, string | string[]> = {};
-        for (const [name, value] of Object.entries(upstreamRes.headers)) {
-          if (HOP_BY_HOP.has(name.toLowerCase())) continue;
-          respHeaders[name] = value as string | string[];
-        }
-        res.writeHead(upstreamRes.statusCode ?? 502, respHeaders);
-        upstreamRes.on("error", () => res.destroy()); // upstream RST → destroy client side, never hang
-        upstreamRes.pipe(res);
-        upstreamRes.on("end", resolve);
-      },
-    );
+    const upstreamReq = httpRequest(url, { method: req.method, headers }, (upstreamRes) => {
+      const respHeaders: Record<string, string | string[]> = {};
+      for (const [name, value] of Object.entries(upstreamRes.headers)) {
+        if (HOP_BY_HOP.has(name.toLowerCase())) continue;
+        respHeaders[name] = value as string | string[];
+      }
+      res.writeHead(upstreamRes.statusCode ?? 502, respHeaders);
+      upstreamRes.on("error", () => res.destroy()); // upstream RST → destroy client side, never hang
+      upstreamRes.pipe(res);
+      upstreamRes.on("end", resolve);
+    });
     // bounded by the SHARED bridge policy (proxyTimeoutMs, default 600s) — never a
     // stricter inference ceiling than the normal API lane
     upstreamReq.setTimeout(AGENT_PORT_TIMEOUTS.proxyTimeoutMs, () =>
-      upstreamReq.destroy(new Error("upstream idle timeout")),
+      upstreamReq.destroy(new Error("upstream idle timeout"))
     );
     upstreamReq.on("error", () => {
       if (!res.headersSent) sendText(res, 502, "UPSTREAM_ERROR", "Upstream request failed");
@@ -267,7 +291,7 @@ async function proxyToUpstream(
 async function handleAgentRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  endpoint: AgentEndpoint,
+  endpoint: AgentEndpoint
 ): Promise<void> {
   const target = normalizeProxyTarget(req.url ?? "/");
   if (!target) {
@@ -293,17 +317,32 @@ async function handleAgentRequest(
         return row ? { id: row.id, keyHash: row.key_hash, key: row.key } : null;
       })();
   if (!assigned) {
-    sendText(res, 401, "UNAUTHORIZED", "Unauthorized: assigned API key is unavailable (fail closed)");
+    sendText(
+      res,
+      401,
+      "UNAUTHORIZED",
+      "Unauthorized: assigned API key is unavailable (fail closed)"
+    );
     return;
   }
   if (!presentedKeyMatches(assigned, presented.key)) {
-    sendText(res, 401, "UNAUTHORIZED", "Unauthorized: this API key is not assigned to this agent port");
+    sendText(
+      res,
+      401,
+      "UNAUTHORIZED",
+      "Unauthorized: this API key is not assigned to this agent port"
+    );
     return;
   }
   if (!r.keyResolver) {
     const row = freshAssignedKeyRow(endpoint.apiKeyId);
     if (!row || !keyUsable(row)) {
-      sendText(res, 401, "UNAUTHORIZED", "Unauthorized: assigned API key is disabled, revoked, or expired");
+      sendText(
+        res,
+        401,
+        "UNAUTHORIZED",
+        "Unauthorized: assigned API key is disabled, revoked, or expired"
+      );
       return;
     }
   }
@@ -345,7 +384,10 @@ export async function assertEndpointStartable(endpointId: string): Promise<void>
 }
 
 /** C1: desired-state follows action — persisted so reboot autostart matches the last action. */
-export async function assertEnabledMatchesAction(endpointId: string, enabled: boolean): Promise<void> {
+export async function assertEnabledMatchesAction(
+  endpointId: string,
+  enabled: boolean
+): Promise<void> {
   await updateEndpoint(endpointId, { enabled });
 }
 
@@ -365,7 +407,10 @@ function enqueueMutation<T>(endpointId: string, fn: () => Promise<T>): Promise<T
   }
   const prev = queues.get(endpointId) ?? Promise.resolve();
   const next = prev.then(fn, fn);
-  queues.set(endpointId, next.catch(() => {}));
+  queues.set(
+    endpointId,
+    next.catch(() => {})
+  );
   return next;
 }
 
@@ -376,7 +421,9 @@ export type EndpointMutation = {
   enabled?: unknown;
 };
 
-function validateMutation(m: EndpointMutation): Required<Pick<EndpointMutation, "name" | "port" | "apiKeyId" | "enabled">> | null {
+function validateMutation(
+  m: EndpointMutation
+): Required<Pick<EndpointMutation, "name" | "port" | "apiKeyId" | "enabled">> | null {
   let saw = false;
   let name: string | undefined;
   let port: number | undefined;
@@ -394,7 +441,8 @@ function validateMutation(m: EndpointMutation): Required<Pick<EndpointMutation, 
   }
   if (m.apiKeyId !== undefined) {
     saw = true;
-    if (typeof m.apiKeyId !== "string" || !m.apiKeyId.trim()) throw new Error("apiKeyId must be a non-empty string");
+    if (typeof m.apiKeyId !== "string" || !m.apiKeyId.trim())
+      throw new Error("apiKeyId must be a non-empty string");
     apiKeyId = m.apiKeyId.trim();
   }
   if (m.enabled !== undefined) {
@@ -405,7 +453,10 @@ function validateMutation(m: EndpointMutation): Required<Pick<EndpointMutation, 
   return saw ? { name, port, apiKeyId, enabled } : null;
 }
 
-export async function applyEndpointMutation(endpointId: string, mutation: EndpointMutation): Promise<AgentEndpoint> {
+export async function applyEndpointMutation(
+  endpointId: string,
+  mutation: EndpointMutation
+): Promise<AgentEndpoint> {
   return enqueueMutation(endpointId, async () => {
     const validated = validateMutation(mutation); // strict validation FIRST (throws → nothing applied)
     const existing = await getEndpoint(endpointId);
@@ -415,7 +466,10 @@ export async function applyEndpointMutation(endpointId: string, mutation: Endpoi
     const wasRunning = reg().listeners.has(endpointId);
     if (wasRunning) await stopAgentListener(endpointId); // C2: old bind + old key must go
 
-    await updateEndpoint(endpointId, (validated ?? {}) as { name?: string; port?: number; apiKeyId?: string; enabled?: boolean });
+    await updateEndpoint(
+      endpointId,
+      (validated ?? {}) as { name?: string; port?: number; apiKeyId?: string; enabled?: boolean }
+    );
 
     if (willBeEnabled) {
       await assertEndpointStartable(endpointId); // C5: fresh key gate before bind
@@ -428,12 +482,25 @@ export async function applyEndpointMutation(endpointId: string, mutation: Endpoi
 }
 
 /** C5-public: single source of truth for status mapping — error is NEVER overwritten. */
-export function toPublicEndpoint(ep: AgentEndpoint, running: boolean): {
-  id: string; name: string; port: number; apiKeyId: string; enabled: boolean;
-  status: string; statusDetail: string | null; baseUrl: string; bindHost: string; createdAt: string; updatedAt: string;
+export function toPublicEndpoint(
+  ep: AgentEndpoint,
+  running: boolean
+): {
+  id: string;
+  name: string;
+  port: number;
+  apiKeyId: string;
+  enabled: boolean;
+  status: string;
+  statusDetail: string | null;
+  baseUrl: string;
+  bindHost: string;
+  createdAt: string;
+  updatedAt: string;
 } {
   let status: string;
-  if (ep.status === "error") status = "error"; // preserve actual error + detail
+  if (ep.status === "error")
+    status = "error"; // preserve actual error + detail
   else if (running) status = "running";
   else status = ep.enabled ? "stopped" : "disabled";
   const bindHost = resolveBindHost();
@@ -501,17 +568,16 @@ export async function startAgentListener(endpointId: string): Promise<void> {
         srv.listen({ port: endpoint.port, host: bindHost });
       });
     } catch (err) {
-      const msg = err instanceof Error ? `${(err as NodeJS.ErrnoException).code ?? ""} ${err.message}`.trim() : String(err);
+      const msg =
+        err instanceof Error
+          ? `${(err as NodeJS.ErrnoException).code ?? ""} ${err.message}`.trim()
+          : String(err);
       await setEndpointStatus(endpointId, "error", msg);
       throw err;
     }
 
     const actualHost = getListenerBindHost(endpointId) ?? resolveBindHost();
-    await setEndpointStatus(
-      endpointId,
-      "running",
-      `running (bind ${actualHost}:${endpoint.port})`,
-    );
+    await setEndpointStatus(endpointId, "running", `running (bind ${actualHost}:${endpoint.port})`);
     r.activeStreams.set(endpointId, new Set());
     r.listeners.set(endpointId, srv);
   })();
@@ -573,7 +639,11 @@ export function startAgentPortsReconciler(intervalMs = 30_000): void {
         const row = freshAssignedKeyRow(ep.apiKeyId);
         if (!row || !keyUsable(row)) {
           await stopAgentListener(ep.id);
-          await setEndpointStatus(ep.id, "stopped", "stopped: assigned API key disabled/deleted/revoked (fail closed)");
+          await setEndpointStatus(
+            ep.id,
+            "stopped",
+            "stopped: assigned API key disabled/deleted/revoked (fail closed)"
+          );
         }
       }
     } catch {
@@ -605,7 +675,11 @@ export async function onApiKeyStateChanged(apiKeyId: string): Promise<void> {
     const row = freshAssignedKeyRow(ep.apiKeyId);
     if (!row || !keyUsable(row)) {
       await stopAgentListener(ep.id);
-      await setEndpointStatus(ep.id, "stopped", "stopped: assigned API key disabled/deleted/revoked (fail closed)");
+      await setEndpointStatus(
+        ep.id,
+        "stopped",
+        "stopped: assigned API key disabled/deleted/revoked (fail closed)"
+      );
     }
   }
 }
@@ -623,4 +697,3 @@ export async function bootAgentPorts(): Promise<void> {
     console.warn("[AGENT-PORTS] boot skipped:", err instanceof Error ? err.message : err);
   }
 }
-

@@ -67,6 +67,7 @@
 - `StopWhenUnneeded=yes` NOT used: systemd 262 `--user verify` rejects it
   as unknown in `[Service]` (verified warning); backend `BindsTo=` the
   proxy achieves the same stop-with-proxy.
+
 ## Prod cold start (laptop)
 
 - `fork/deploy/systemd/omniroute-prod.socket`: holds public `:20128`, `Accept=no`, `WantedBy=sockets.target`; first connection wakes `omniroute-prod-proxy.service`.
@@ -95,11 +96,12 @@
   (takedown #12440 + #12337). No ledger file needed: push compares
   mine-tip-vs-mine-tip (empty delta, trivially green); PR runs already pass.
   Local proof: `CHANGELOG_BASE_REF=origin/mine node
-  scripts/check/check-changelog-integrity.mjs` → `OK — no base bullets lost
-  vs origin/mine`, exit 0.
+scripts/check/check-changelog-integrity.mjs` → `OK — no base bullets lost
+vs origin/mine`, exit 0.
 - Supersedes: `b825ecc34f` (5,194-line reconciliation ledger, upstream file
   churn every sync) was reset (`git reset --hard origin/mine`), never pushed.
 - `.github/workflows/quality.yml`: actionlint install retries 3x with 10s backoff + `actionlint -version` verification before continuing, hard fail after 3 misses (raw.githubusercontent flakes ~92-byte error page). ci.yml:449 untouched (upstream).
+
 ## P1-PACKFIX2: fixture-only native-check skip + gate-precision note
 
 - `fork/deploy/pack.py`: `stage()` gains `skip_native_check=False` +
@@ -209,9 +211,17 @@
 - 2026-11-09 .github/workflows/docker-publish.yml: build + merge jobs define GHCR_IMAGE_NAME (= IMAGE_NAME). Upstream 535f0724d1/44e201b8ff verify steps read it; fork's GHCR-only env (f04c903529) had dropped it → 'GHCR_IMAGE_NAME: unbound variable' after image push.
 
 ## v3.8.54 re-sync (2026-11-10): upstream migrations 228-235 → 232-239
+
 - Fork 226-231 are deployed (laptop + Tencent ledgers) and immovable; upstream's 8 new files moved byte-identical to 232-239 (header number only). `migrationRunner.ts` keeps fork `case "226"` and upstream's cache-write guard as `case "234"`; `constants.ts` upstream `toVersion` rows renumbered by (version, name).
 - `tests/unit/api-key-self-service-settings.test.ts`: 3 `historical self-service migration 218/228/229` tests skipped. They simulate upstream pre-release dev-build ledgers (settings table at 218/228/229) whose slots the fork owns; such ledgers cannot exist on fork databases, and the name-aware compat rows never match fork rows (228 quota_recovery_tickets, 229 proxy_subscription_mirror_urls).
 - `tests/unit/combo-granted-target-blocked-models.test.ts` (upstream): 4 "every target skipped" asserts changed 503 → 403. Fork keeps #12886 (all targets denied by key policy = client 403 `KEY_POLICY_DENIED`, see `chat-combo-model-authority-flow-12886.test.ts`); the zero-dispatch asserts are unchanged.
 
 ## Error-page RSC fix (upstream bug #19388 follow-up, fork fix)
+
 - `src/shared/components/ErrorPageScaffold.tsx`: added `"use client"` (first line). Upstream f422cf2119 made the scaffold a server component that calls `buttonVariants()` from `@omniroute/ui-kit/button`, whose module is `"use client"` — every /400../503 page threw `Attempted to call buttonVariants() from the server` (verified on Beta release 56e2909623 via curl :20129/503; red E2E `error-pages` + `a11y-resilience` in CI run 42696059336). All scaffold props are serializable (strings/arrays/plain PageAction objects) and every caller (the 8 `src/app/<code>/page.tsx` routes) passes serializable props only, so the client boundary is the smallest correct fix. Guard: `tests/unit/ui/error-page-scaffold-ctas.test.tsx` asserts the directive is the file's first line.
+
+## v3.8.55 collision closeout (2026-12-01): upstream 236-239 → timestamps 20261113000001-4
+
+- The numbered migration series is frozen at `241` (gate `LEGACY_MIGRATION_MAX=241`), so upstream's `236_key_templates`, `237_usage_history_calculated_cost`, `238_codex_connection_fences` and `239_call_logs_pending_detail_index` cannot take fresh numbered slots: they move to the timestamped names `20261113000001_key_templates`, `20261113000002_usage_history_calculated_cost`, `20261113000003_codex_connection_fences`, `20261113000004_call_logs_pending_detail_index` (SQL bytes unchanged, header included). `242` stays empty (launch_sessions compatibility row); `236`-`241` keep their fork/canonical files.
+- Fork slots `236_proxy_payload_traffic`, `237_api_key_self_service_settings`, `238_agent_sessions`, `239_usage_history_agent_session_id` and canonical `240_provider_node_custom_json_config` / `241_seen_models` are NOT renamed. The upstream four are the only files that move, and they move because their old numbers collide with fork rows, not because the series grew.
+- `docs/ops/DATABASE_GUIDE.md` (English) now names the four timestamped destinations in the compatibility-entry section and in the wait-for-slot example; `docs/i18n/*/docs/ops/DATABASE_GUIDE.md` mirrors are left at the upstream pin on purpose (fork does not maintain docs/i18n mirrors — `FORK_SKIP_I18N_MIRRORS=1`, see the check-docs-sync entry above).

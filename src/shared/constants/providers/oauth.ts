@@ -5,6 +5,16 @@
 import { GITLAB_DUO_OAUTH_SETUP_MESSAGE } from "@/shared/constants/gitlabDuoSetupMessage";
 
 export const OAUTH_PROVIDERS = {
+  chatgpt: {
+    id: "chatgpt",
+    alias: "chatgpt",
+    name: "ChatGPT",
+    serviceKinds: ["llm"],
+    icon: "chat",
+    color: "#10A37F",
+    authHint:
+      "Sign in with ChatGPT to authorize eligible requests using your ChatGPT plan. Separate from Codex and ChatGPT Web. Preview limitations apply.",
+  },
   "ghe-copilot": {
     id: "ghe-copilot",
     serviceKinds: ["llm"],
@@ -49,6 +59,17 @@ export const OAUTH_PROVIDERS = {
     authHint:
       "Sign in with your Openference account to route requests through api.openference.com. Includes free-tier access to Qwen3.8 27b and Llama 3.2 3B — see openference.com/pricing for current plan terms.",
   },
+  renderhour: {
+    id: "renderhour",
+    serviceKinds: ["image", "video", "tts"],
+    name: "RenderHour",
+    icon: "movie",
+    color: "#FF5A1F",
+    textIcon: "RH",
+    website: "https://renderhour.com",
+    authHint:
+      "Sign in with your RenderHour account to spend its subscription credits on images (Nano Banana Pro, GPT Image 2, Seedream), video (Seedance, Kling, Veo) and speech, or paste an rh_… API key from renderhour.com/developers to pay from the API's dollar balance. Address models as renderhour/<model>.",
+  },
   "grok-cli": {
     id: "grok-cli",
     serviceKinds: ["llm", "image", "video", "tts", "stt"],
@@ -63,11 +84,11 @@ export const OAUTH_PROVIDERS = {
   },
   qoder: {
     id: "qoder",
-    serviceKinds: ["llm"],
+    serviceKinds: ["llm", "image"],
     alias: "if",
     name: "Qoder",
     authHint:
-      "PAT (pt-): requires local qodercli; plain chat only, no caller tools, buffered streaming and a 45-second chat limit. HTTP keys use DashScope; browser OAuth requires administrator configuration.",
+      "PAT (pt-): supports ImageGen via Qoder Cloud Agents. PAT chat requires local qodercli, with buffered streaming, no caller tools and a 45-second limit. HTTP keys use DashScope. Browser OAuth requires administrator configuration.",
     icon: "water_drop",
     color: "#6366F1",
     subscriptionRisk: true,
@@ -111,7 +132,9 @@ export const OAUTH_PROVIDERS = {
     color: "#FF9900",
     textIcon: "AQ",
     website: "https://aws.amazon.com/q/developer/",
-    hasFree: true,
+    hasFree: false,
+    freeNote:
+      "No new Free Tier sign-ups since 2026-05-15; the IDE plugins reach end of support on 2027-04-30 (checked 2026-11-23).",
     authHint:
       "Uses the same AWS Builder ID or imported refresh-token flow as Kiro, but keeps Amazon Q connections separate.",
   },

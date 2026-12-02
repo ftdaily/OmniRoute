@@ -1,4 +1,5 @@
 import { isDashboardSessionAuthenticated } from "@/shared/utils/apiAuth.ts";
+import { isSystemApiKeySecret } from "@/lib/db/apiKeys/systemKey";
 import { recordApiKeyAuthTouch } from "@/lib/compliance/index";
 import { classifyIpScope, getClientIpFromRequest } from "@/lib/ipUtils";
 import { isFeatureFlagEnabled, isRequireApiKeyEnabled } from "@/shared/utils/featureFlags";
@@ -20,6 +21,11 @@ function isWsHandshake(ctx: PolicyContext): boolean {
   } catch {
     return false;
   }
+}
+
+/** `/a2a` accepts header credentials only (#19832): never a URL-borne token. */
+function isA2aPath(normalizedPath: string): boolean {
+  return normalizedPath === "/a2a" || normalizedPath.startsWith("/a2a/");
 }
 
 function maskKeyId(apiKey: string): string {
@@ -110,6 +116,54 @@ async function recordClientApiAuthTouch(
   }
 }
 
+async function evaluatePresentedKeys(
+  ctx: PolicyContext,
+  credentials: string[]
+): Promise<AuthOutcome | null> {
+  const { getPresentedApiKeyStatus } = await import("../../../lib/db/apiKeys");
+  for (const credential of credentials) {
+    // Bind identity and usage to the credential that actually validated.
+    const status = await getPresentedApiKeyStatus(credential);
+    if (status === "system") return reject(401, "AUTH_002", "Invalid API key");
+    if (status === "valid") {
+      // Enforce the portal boundary on the exact validated credential, not its log ID.
+      try {
+        const { getApiKeyMetadata } = await import("../../../lib/db/apiKeys");
+        const { isSyntheticApiKeyId } =
+          await import("../../../shared/constants/apiKeyIdentities.ts");
+        const meta = await getApiKeyMetadata(credential, { bypassCache: true });
+        const keyId = meta && typeof meta.id === "string" ? meta.id : null;
+        if (keyId && !isSyntheticApiKeyId(keyId)) {
+          const { getPortalKeyState } = await import("../../../lib/db/userPortal");
+          let state: Awaited<ReturnType<typeof getPortalKeyState>>;
+          try {
+            state = await getPortalKeyState(keyId);
+          } catch {
+            return reject(503, "AUTH_BACKEND_UNAVAILABLE", "Service temporarily unavailable");
+          }
+          if (state && state.portalEnabled === true) {
+            if (
+              !state.usable ||
+              !Array.isArray(state.allowedConnections) ||
+              state.allowedConnections.length === 0
+            ) {
+              return reject(403, "PORTAL_DISABLED", "Portal access disabled for key");
+            }
+            if (!PORTAL_CLIENT_API_ALLOWLIST.has(ctx.classification.normalizedPath)) {
+              return reject(403, "PORTAL_PATH_DENIED", "Portal key not permitted for endpoint");
+            }
+          }
+        }
+      } catch {
+        return reject(503, "AUTH_BACKEND_UNAVAILABLE", "Service temporarily unavailable");
+      }
+      await recordClientApiAuthTouch(ctx, credential, credentials);
+      return allow({ kind: "client_api_key", id: maskKeyId(credential) });
+    }
+  }
+  return null;
+}
+
 export const clientApiPolicy: RoutePolicy = {
   routeClass: "CLIENT_API",
   async evaluate(ctx: PolicyContext): Promise<AuthOutcome> {
@@ -121,7 +175,9 @@ export const clientApiPolicy: RoutePolicy = {
     // NOT short-circuit auth, and neither may an unrelated Bearer sent ALONGSIDE
     // a valid x-api-key (Claude Code with a claude.ai session or
     // ANTHROPIC_AUTH_TOKEN): the request is accepted when ANY credential validates.
-    const credentials = extractApiKeyCandidates(ctx.request as Request);
+    const allowUrl = !isA2aPath(ctx.classification.normalizedPath);
+    const credentials = extractApiKeyCandidates(ctx.request as Request, { allowUrl });
+    if (credentials.some(isSystemApiKeySecret)) return reject(401, "AUTH_002", "Invalid API key");
     if (credentials.length === 0) {
       // The WS descriptor handshake is a metadata read; the route handler
       // performs the actual wsAuth/dashboard/API-key decision and returns the
@@ -162,59 +218,8 @@ export const clientApiPolicy: RoutePolicy = {
       });
     }
 
-    const { validateApiKey } = await import("../../../lib/db/apiKeys");
-    for (const credential of credentials) {
-      // The subject is the credential that actually validated, so identity and
-      // usage never bind to a stale Bearer sent next to a valid x-api-key.
-      if (await validateApiKey(credential)) {
-        // Scoped portal boundary (MVP): a portal-enabled key may only touch
-        // the MVP inference surface. Fresh portal state per request — the
-        // validated-credential cache must never resurrect a cleared grant.
-        // Env/synthetic keys have no DB id/flags => legacy unchanged.
-        // DB errors fail closed (503), never legacy-false.
-        try {
-          const { getApiKeyMetadata } = await import("../../../lib/db/apiKeys");
-          const { isSyntheticApiKeyId } =
-            await import("../../../shared/constants/apiKeyIdentities.ts");
-          const meta = await getApiKeyMetadata(credential);
-          const keyId = meta && typeof meta.id === "string" ? meta.id : null;
-          // Synthetic identities (env-key/self-loop) carry no portal row.
-          if (!keyId || isSyntheticApiKeyId(keyId)) {
-            await recordClientApiAuthTouch(ctx, credential, credentials);
-            return allow({ kind: "client_api_key", id: maskKeyId(credential) });
-          }
-          // Fresh portal state FIRST — metadata fast-path columns lag the
-          // portal lifecycle writer, and the validated-credential cache must
-          // never resurrect a cleared grant. Non-portal keys (no row / flag
-          // off) fall through to the legacy allow below unchanged.
-          const { getPortalKeyState } = await import("../../../lib/db/userPortal");
-          let state: Awaited<ReturnType<typeof getPortalKeyState>>;
-          try {
-            state = await getPortalKeyState(keyId);
-          } catch {
-            return reject(503, "AUTH_BACKEND_UNAVAILABLE", "Service temporarily unavailable");
-          }
-          if (!state || state.portalEnabled !== true) {
-            await recordClientApiAuthTouch(ctx, credential, credentials);
-            return allow({ kind: "client_api_key", id: maskKeyId(credential) });
-          }
-          if (
-            !state.usable ||
-            !Array.isArray(state.allowedConnections) ||
-            state.allowedConnections.length === 0
-          ) {
-            return reject(403, "PORTAL_DISABLED", "Portal access disabled for this key");
-          }
-          if (!PORTAL_CLIENT_API_ALLOWLIST.has(ctx.classification.normalizedPath)) {
-            return reject(403, "PORTAL_PATH_DENIED", "Portal key not permitted on this endpoint");
-          }
-        } catch {
-          return reject(503, "AUTH_BACKEND_UNAVAILABLE", "Service temporarily unavailable");
-        }
-        await recordClientApiAuthTouch(ctx, credential, credentials);
-        return allow({ kind: "client_api_key", id: maskKeyId(credential) });
-      }
-    }
+    const keyOutcome = await evaluatePresentedKeys(ctx, credentials);
+    if (keyOutcome) return keyOutcome;
 
     // Issue #2257: when REQUIRE_API_KEY is off, a stale CLI config (Codex
     // Desktop auto-config, Hermes, etc.) carrying an invalid Bearer

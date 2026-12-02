@@ -261,7 +261,8 @@ const CONSTANTS_HEX_ALLOWED: Allow = {
 };
 
 // Block 4 (FileInput/FileDropZone, Tile, Disclosure) swept every listed reason by upstream
-// 8e72dbf546; the scan finds none, so the allowance is empty.
+// 8e72dbf546; the scan finds none, so the allowance is empty. Per #19066 a new reason
+// must use the kit component or name why it does not fit.
 const STALE_KIT_EXCEPTION_ALLOWED: Allow = {};
 
 function overBudget(list: string[], scan: (src: string) => number, allow: Allow): string[] {

@@ -9,6 +9,7 @@
 import type { CompressionExclusions } from "../compression/exclusions.ts";
 import type { ProviderCandidate } from "../autoCombo/scoring.ts";
 import type { PerTargetAdmissionHook } from "../admission/types.ts";
+import type { ReasoningHoldbackRequest } from "./reasoningCheckpoint.ts";
 
 export const RESET_WINDOW_NAMES = ["weekly", "session", "monthly"] as const;
 
@@ -68,6 +69,8 @@ export type SingleModelTarget =
       fallbackAttempts?: number;
       /** Prefer a sibling after a pre-content empty turn; never widens target pins. */
       emptyTurnConnectionId?: string | null;
+      /** Ask the target runner to hold reasoning back until the first answer (consumed there). */
+      reasoningHoldback?: ReasoningHoldbackRequest;
     })
   | { modelAbortSignal: AbortSignal; fallbackAttempts?: number };
 
@@ -85,11 +88,13 @@ export type HandleSingleModel = (
  * combo is not granted or the target is blocked for this key. Recorded as a
  * distinct skip reason so the terminal response can surface 403 instead of
  * collapsing into the generic 503 availability bucket.
+ * `"agent_guard_refused"` is a request-scoped agent guard refusal, not a provider failure.
  */
 export type ModelAvailabilityResult =
   | boolean
   | "model_not_in_catalog"
   | "key_policy_denied"
+  | "agent_guard_refused"
   | { available: false; reason: "connection_cooldown"; retryAfterMs: number };
 
 export type IsModelAvailable = (
@@ -135,6 +140,8 @@ export type ComboNestingContext = {
 export type HiddenModelsByProvider = ReadonlyMap<string, ReadonlySet<string>>;
 
 export type HandleComboChatOptions = {
+  /** Dispatch surface; filter incompatible candidates before scoring or credential selection. */
+  endpointCapability?: import("../../config/comboEndpoints.ts").ComboEndpoint;
   /** #10681: optional opaque parent invocation id for the decision trace. */
   invocationId?: string;
   body: Record<string, unknown>;

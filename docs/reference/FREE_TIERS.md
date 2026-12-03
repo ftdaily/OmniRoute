@@ -341,6 +341,11 @@ Most "free tokens per month" figures in this space are sums of per-model labels.
 | `groq`           | recurring     | ~24M (4 per-model caps)          | —                  | caution   | 4      |
 | `cloudflare-ai`  | recurring     | ~23M                             | —                  | caution   | 8      |
 | `xkiro`          | recurring     | ~15M                             | —                  | caution   | 9      |
+| `zylo-api`       | recurring     | ~6M                              | —                  | caution   | 10     |
+| `routeway`       | recurring     | ~4.8M                            | —                  | caution   | 7      |
+| `gitlawb`        | recurring     | ~3.6M                            | —                  | ok        | 1      |
+| `dgrid`          | recurring     | ~2.4M                            | —                  | caution   | 1      |
+| `naga-ac`        | recurring     | ~2.4M                            | —                  | caution   | 13     |
 | `bazaarlink`     | recurring     | ~1.4M                            | —                  | caution   | 1      |
 | `openrouter`     | recurring     | ~1.2M                            | —                  | caution   | 1      |
 | `cohere`         | recurring     | ~800K                            | —                  | caution   | 6      |

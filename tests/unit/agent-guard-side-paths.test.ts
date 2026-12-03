@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import test, { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const TEST_COUNT = 10;
+const TEST_COUNT = 11;
 
 if (typeof mock.module !== "function") {
   test("agent guard side paths run with module mocks in a child process", (t) => {
@@ -343,6 +343,39 @@ async function registerSidePathTests() {
     const unguarded = await relayRoute.POST(relayRequest(path, KILO));
     assert.equal(unguarded.status, 200);
     assert.equal(sidecarCalls.length, 1);
+  });
+
+  // The guard runs in the relay route, after the relay token is validated and
+  // before the request is forwarded to the chat pipeline. The pipeline's API-key
+  // policy rejects a relay credential with 401 (a relay token is not an
+  // api_keys row), so a guard placed after the forwarding would never answer.
+  // This locks that order: an invalid relay token still answers 401 (the guard
+  // must not turn an unauthenticated request into a 403), and a VALID relay
+  // token on a guarded client answers the guard's 403.
+  test("relay route: the guard answers only after the relay token is validated", async () => {
+    useSidecarEnv();
+    process.env.OMNIROUTE_RELAY_BACKEND = "bifrost";
+    const path = "/api/v1/relay/chat/completions";
+
+    setGuard("block");
+    let sidecarCalls = stubSidecar();
+
+    // No relay token at all: the request never authenticates, so the answer is
+    // the route's 401 and never the guard's 403.
+    const missing = await relayRoute.POST(relayRequest(path, KILO, null));
+    assert.equal(missing.status, 401);
+
+    // An unknown relay token: the same 401, never a 403 that would leak the
+    // guard's mode to an unauthenticated caller.
+    const unknown = await relayRoute.POST(relayRequest(path, KILO, "relay_not_a_real_token"));
+    assert.equal(unknown.status, 401);
+    assert.notEqual(unknown.status, 403);
+
+    // A VALID relay token on a guarded client: the guard answers 403.
+    const refused = await relayRoute.POST(relayRequest(path, KILO));
+    assert.equal(refused.status, 403);
+    assert.equal((await refused.json())?.error?.code, "client_agent_not_allowed");
+    assert.equal(sidecarCalls.length, 0);
   });
 
   test("relay route: a guard that fails lets the sidecar serve and writes one warn line", async () => {

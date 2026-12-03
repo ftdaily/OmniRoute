@@ -27,13 +27,38 @@ test("full static requirements include audit, mutation and translation drift", a
     "audit:deps",
     "check:mutation-test-coverage",
     "i18n:check",
-    "check:ui-icu",
-    "i18n:check-keys:cli",
     "check:test-tla-order",
   ]) {
     assert.ok(
       gates.some((gate) => gate.id === id),
       `${id} must have an execution receipt`
+    );
+  }
+  // The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md),
+  // so its seven gates have no CI source and are declared as EXCLUSIONS
+  // instead of gates: the profile still names each one and says why it is
+  // not modelled, so the removal is visible and cannot silently disappear.
+  const exclusions = new Set(
+    JSON.parse(
+      readFileSync(`${root}/config/quality/release-green-static-profile.json`, "utf8")
+    ).exclusions.map((exclusion) => exclusion.alias)
+  );
+  for (const id of [
+    "i18n:check-ui-coverage",
+    "check:ui-icu",
+    "i18n:check-ratio",
+    "i18n:check-value-drift",
+    "i18n:check-new-keys",
+    "i18n:check-keys",
+    "i18n:check-keys:cli",
+  ]) {
+    assert.ok(
+      exclusions.has(id),
+      `${id} must be declared as an exclusion: the fork removed its CI job`
+    );
+    assert.ok(
+      !gates.some((gate) => gate.id === id),
+      `${id} must not be a gate while its CI job is gone`
     );
   }
   assert.ok(
@@ -162,9 +187,16 @@ test("i18n docs drift is a DRIFT item: mirrors are refreshed by the release wave
   assert.equal(gate.kind, "drift");
   assert.deepEqual(gate.args, ["run", "i18n:check"], "same strict command, no --warn");
   assert.equal(fullCiKindFor("i18n:check", [], gate.kind), "drift");
-  for (const id of ["i18n:check-ui-coverage", "check:ui-icu", "i18n:check-ratio"]) {
-    const other = loadFullCiProfile(root, fixedBase).find((g) => g.id === id);
-    assert.equal(other.kind, "hard", `${id} stays HARD`);
+  // The fork removed the i18n-ui-coverage job from ci.yml, so these two gates of it
+  // have no CI source in the fork and are declared exclusions (see the profile test
+  // above). The gate they would have been is still named there, with the reason.
+  const profile = JSON.parse(
+    readFileSync(`${root}/config/quality/release-green-static-profile.json`, "utf8")
+  );
+  const exclusions = new Map(profile.exclusions.map((e) => [e.alias, e.reason]));
+  for (const id of ["i18n:check-ui-coverage", "check:ui-icu"]) {
+    assert.ok(exclusions.has(id), `${id} must be a declared exclusion`);
+    assert.match(exclusions.get(id), /fork removed the i18n-ui-coverage job/i);
   }
 });
 

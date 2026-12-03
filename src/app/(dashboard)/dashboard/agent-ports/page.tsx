@@ -8,6 +8,7 @@
 import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { DataTableShell } from "@omniroute/ui-kit/data-table-shell";
+import { PageHeader } from "@omniroute/ui-kit/page-header";
 import {
   Table,
   TableBody,
@@ -224,10 +225,8 @@ export default function AgentPortsPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-text-main">{t("agentPorts")}</h1>
-        <p className="text-sm text-text-muted">{t("agentPortsSubtitle")}</p>
-      </div>
+      {/* Page title (lote 7 pendência 12): the shell title hides when a PageHeader is present. */}
+      <PageHeader compact title={t("agentPorts")} description={t("agentPortsSubtitle")} />
 
       {error && (
         <div
@@ -239,7 +238,9 @@ export default function AgentPortsPage() {
       )}
 
       <div className="rounded-xl border border-border bg-bg-subtle p-4">
-        <h2 className="mb-3 font-medium text-text-main">{t("newPort")}</h2>
+        <h2 className="ci-heading mb-3" data-size="md">
+          {t("newPort")}
+        </h2>
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor="agent-port-name" className="text-xs text-text-muted">
@@ -303,7 +304,7 @@ export default function AgentPortsPage() {
       </div>
 
       <DataTableShell loading={false} loadingLabel={t("name")}>
-        <Table className="text-sm">
+        <Table className="text-sm" scrollLabel={t("agentPorts")} scrollbarLabel={t("agentPorts")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("name")}</TableHead>
@@ -322,7 +323,7 @@ export default function AgentPortsPage() {
             )}
             {endpoints.map((ep) => (
               <TableRow key={ep.id}>
-                <TableCell className="font-medium">{ep.name}</TableCell>
+                <TableCell>{ep.name}</TableCell>
                 <TableCell>{ep.port}</TableCell>
                 <TableCell>
                   <span title={ep.apiKeyId}>{keyName(ep.apiKeyId)}</span>

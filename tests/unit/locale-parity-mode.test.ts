@@ -72,10 +72,6 @@ const ALLOWED = new Map([
   ["tests/unit/cli-i18n-catalog.test.ts", "zh-CN / zh-TW CLI key parity with en.json"],
   ["tests/unit/i18n-pt-br.test.ts", "pt-BR carries every key of en.json"],
   [
-    "tests/unit/i18n-vi-completeness.test.ts",
-    "vi key parity; placeholder check defers keys whose English the PR rewrote",
-  ],
-  [
     "tests/unit/i18n-placeholder-parity.test.ts",
     "placeholder parity defers keys whose English the PR rewrote",
   ],

@@ -7,7 +7,6 @@
     "quality-extended",
     "docs-sync-strict",
     "pr-test-policy",
-    "i18n-ui-coverage",
     "i18n-glossary-zhcn"
   ],
   "exclusions": [
@@ -27,6 +26,34 @@
     {
       "alias": "check:pr-derived-paths",
       "reason": "Judges a pull request's own diff against its base (pr mode); release mode prints SKIP by design."
+    },
+    {
+      "alias": "i18n:check-ui-coverage",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "check:ui-icu",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "i18n:check-ratio",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "i18n:check-value-drift",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "i18n:check-new-keys",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "i18n:check-keys",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
+    },
+    {
+      "alias": "i18n:check-keys:cli",
+      "reason": "The fork removed the i18n-ui-coverage job from ci.yml (fork/PATCHES.md): the job gates key parity / value drift / new-key / completeness over the 51 upstream locales the fork does not translate. The gate scripts still exist and the fork's admission policy keeps i18n-glossary-zhcn required, so this is a policy removal, not a missing check."
     }
   ],
   "gates": [
@@ -369,55 +396,6 @@
       "args": ["run", "i18n:check"],
       "kind": "drift",
       "command": "node scripts/i18n/check-translation-drift.mjs"
-    },
-    {
-      "id": "i18n:check-ui-coverage",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-ui-coverage", "--", "--threshold=65"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-ui-keys-coverage.mjs"
-    },
-    {
-      "id": "check:ui-icu",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "check:ui-icu"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-ui-icu.mjs"
-    },
-    {
-      "id": "i18n:check-ratio",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-ratio"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-translation-ratio.mjs"
-    },
-    {
-      "id": "i18n:check-value-drift",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-value-drift"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-ui-value-drift.mjs"
-    },
-    {
-      "id": "i18n:check-new-keys",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-new-keys"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-new-key-coverage.mjs"
-    },
-    {
-      "id": "i18n:check-keys",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-keys"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-key-completeness.mjs"
-    },
-    {
-      "id": "i18n:check-keys:cli",
-      "job": "i18n-ui-coverage",
-      "args": ["run", "i18n:check-keys:cli"],
-      "kind": "hard",
-      "command": "node scripts/i18n/check-key-completeness.mjs --catalog=cli"
     },
     {
       "id": "i18n:check-glossary:zh-CN",

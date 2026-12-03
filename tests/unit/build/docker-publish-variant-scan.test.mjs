@@ -63,7 +63,16 @@ test("an unpublished best-effort Bun variant is skipped, a missing Node variant 
 
 test("the variant scan never holds back publishing or the Docker Hub org mirror", () => {
   assert.ok(!workflow.jobs.merge.needs.includes("scan-variants"));
-  assert.ok(!workflow.jobs["mirror-org-dockerhub"].needs.includes("scan-variants"));
+  // The fork publishes only ghcr.io/ftdaily/omniroute and has NO Docker Hub
+  // org-mirror job in docker-publish.yml (upstream's pin carries one, at
+  // cc595e50:.github/workflows/docker-publish.yml `mirror-org-dockerhub:`).
+  // The assertion is therefore conditional: when the job exists it must not
+  // wait for the variant scan; when the fork's workflow has no such job there
+  // is nothing to hold back.
+  const mirrorJob = workflow.jobs["mirror-org-dockerhub"];
+  if (mirrorJob) {
+    assert.ok(!mirrorJob.needs.includes("scan-variants"));
+  }
   assert.deepEqual(job.permissions, { contents: "read", packages: "read" });
   const checkout = steps.find((step) => String(step.uses ?? "").startsWith("actions/checkout@"));
   assert.equal(checkout?.with?.["persist-credentials"], false);

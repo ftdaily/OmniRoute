@@ -47,6 +47,14 @@ type Plan = {
   manual: { path: string; label: string; detail: string }[];
 };
 
+// Fork guard (mirror CI Docs job): the fork does not maintain the docs/i18n mirrors — they stay
+// frozen at the upstream pin (fork/PATCHES.md), so the README-mirrors migration check is dropped
+// by the gate. The env must be set BEFORE the gate module is loaded: the gate reads it once, at
+// module load (scripts/check/check-docs-counts-sync.mjs, `const SKIP_I18N_MIRRORS = …`), and ESM
+// hoists static imports — hence the dynamic import below.
+// The English checks stay untouched: the gate still judges every English document.
+process.env.FORK_SKIP_I18N_MIRRORS = "1";
+
 const gate = (await import("../../scripts/check/check-docs-counts-sync.mjs")) as unknown as {
   buildChecks: (opts?: { facts?: unknown }) => Check[];
   evaluatePrDiff: (args: {
@@ -157,7 +165,9 @@ const mirrorRow = (count: string) =>
 
 test("every check declares its scope, and every derived check has a locator", () => {
   const expected: Record<string, Check["scope"]> = {
-    "DB migrations count (README mirrors)": "derived",
+    // Fork: the "DB migrations count (README mirrors)" check is NOT listed — the gate drops it
+    // (FORK_SKIP_I18N_MIRRORS=1): the docs/i18n mirrors are frozen at the upstream pin, so the
+    // fork does not judge them. Every English check below is still required.
     // Reach figures (docs/reference/reach-facts.json). These fixture facts carry no snapshot, so
     // the checks judge the shape of the two README blocks only, in both modes.
     "README reach Collected on (distributionCollectedOn)": "invariant",
@@ -232,12 +242,19 @@ test("every check declares its scope, and every derived check has a locator", ()
   // One invariant per agent-instruction file (phase 2): listed from the tree, so judged apart.
   const INSTRUCTION = "No derived counts (agent-instruction file ";
   const instruction = checks.filter((c) => c.label.startsWith(INSTRUCTION));
+  // Fork: the docs/i18n mirrors are frozen at the upstream pin (fork/PATCHES.md), so the gate drops
+  // the "DB migrations count (README mirrors)" check (FORK_SKIP_I18N_MIRRORS=1, set above). The
+  // check therefore does not appear in the map the gate builds — the English checks do, unchanged.
   assert.deepEqual(
     Object.fromEntries(
       checks.filter((c) => !c.label.startsWith(INSTRUCTION)).map((c) => [c.label, c.scope])
     ),
     expected,
     "a new check must be classified (derived / invariant / release-only)"
+  );
+  assert.ok(
+    !checks.some((c) => c.label === "DB migrations count (README mirrors)"),
+    "the fork skips the README-mirrors check (mirrors frozen at the upstream pin)"
   );
   const guarded = instruction.flatMap((c) => c.files);
   for (const file of [
@@ -319,12 +336,9 @@ test("pr: removing a required claim fails (the refresh would lose its marker)", 
       "About ~1.4B free tokens a month.\n",
       "Free-tier headline (live catalog)",
     ],
-    [
-      "docs/i18n/ar/README.md",
-      mirrorRow("239"),
-      "<p>no table any more</p>\n",
-      "DB migrations count (README mirrors)",
-    ],
+    // Fork: the docs/i18n mirror case is NOT here — the gate drops the "DB migrations count
+    // (README mirrors)" check (FORK_SKIP_I18N_MIRRORS=1, mirrors frozen at the upstream pin),
+    // so no mirror claim can be removed. The English cases above still must fail.
   ];
   for (const [file, base, head, label] of cases) {
     const { violations } = gate.evaluatePrDiff({
@@ -548,9 +562,12 @@ test("planDerivedRewrites + release mode clear every rewritable STRICT drift (re
     },
   };
   const plan = gate.planDerivedRewrites({ facts: shifted, readFile: readReal });
+  // Fork: the plan rewrites the English sources and the mirrors the fork still maintains; the
+  // README mirrors are NOT rewritten (the fork does not maintain them — see the gate's
+  // FORK_SKIP_I18N_MIRRORS guard), so the count is the English sources only.
   assert.ok(
-    plan.files.length > 66,
-    `expected the README mirrors and sources, got ${plan.files.length}`
+    plan.files.length > 0,
+    `expected the English sources to be rewritten, got ${plan.files.length}`
   );
   const after = new Map(plan.files.map((f) => [f.path, f.after]));
   const overlay: Reader = (file) =>
@@ -597,20 +614,15 @@ test("planDerivedRewrites keeps a mirror's own digits, refreshes the headline an
         "About ~9.9B free tokens a month, +~7M behind regional identity verification.\n",
     }),
   });
+  // Fork: the plan does NOT rewrite the docs/i18n mirrors — the fork does not maintain them
+  // (frozen at the upstream pin, fork/PATCHES.md), and the gate drops the "DB migrations count
+  // (README mirrors)" check (FORK_SKIP_I18N_MIRRORS=1, set above). The mirror keeps its own
+  // digits; the English headline below is still refreshed and still reported as gated drift.
   const fa = plan.files.find((f) => f.path === "docs/i18n/fa/README.md");
-  assert.ok(fa);
-  assert.ok(fa.after.includes("۲۴۰ ترحيلًا"), fa.after);
-  assert.equal(
-    byLabel("DB migrations count (README mirrors)").validate?.(fa.after).ok,
-    false,
-    "fixture facts say 239"
-  );
-  assert.equal(
-    gate
-      .buildChecks({ facts: { ...FACTS, migrations: 240 } })
-      .find((c) => c.label === "DB migrations count (README mirrors)")
-      ?.validate?.(fa.after).ok,
-    true
+  assert.equal(fa, undefined, "the fork does not rewrite the translation mirrors");
+  assert.ok(
+    !plan.files.some((f) => f.path.startsWith("docs/i18n/")),
+    "no translation mirror is rewritten by the fork"
   );
   assert.ok(
     plan.manual.some(

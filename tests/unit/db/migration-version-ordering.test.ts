@@ -276,6 +276,13 @@ const GUARDED_TEST_FILES = [
   "tests/unit/db/migration-version-ordering.test.ts",
   "tests/unit/db/migrations-fresh-database.test.ts",
   "tests/unit/db/migration-compat-reconcile-order.test.ts",
+  // The 2026-11-05 map (upstream 236-239 -> 20261113000001..4) moved four migrations to
+  // timestamps, so these three assert a LEDGER: the fork's names at 228-241, the upgrade from a
+  // published PR ledger, and the lazy-CREATE guard's own migration set. A real timestamped
+  // migration in the directory must not make any of them drift, so they run in the guard too.
+  "tests/unit/media-cost-tracking.test.ts",
+  "tests/unit/db/truthful-usage-migration-upgrade.test.ts",
+  "tests/unit/db/lazy-table-migration-guard.test.ts",
 ];
 
 function utcStamp(date: Date): string {

@@ -330,6 +330,13 @@ test("unreadable stored restrictions and unclassified fields fail closed", () =>
   );
   result = snapshotToTemplatePolicy(readKeyPolicyRows(db, "src"), NOW);
   assert.deepEqual(result.problems, [], "unclassified column at its default is harmless");
+  db.exec(`
+    ALTER TABLE api_keys ADD COLUMN portal_session_revision INTEGER NOT NULL DEFAULT 0;
+    UPDATE api_keys SET portal_session_revision=3 WHERE id='src';
+  `);
+  result = snapshotToTemplatePolicy(readKeyPolicyRows(db, "src"), NOW);
+  assert.deepEqual(result.problems, [], "a source key's session history is not template policy");
+  assert.equal(Object.hasOwn(result.policy.key, "portalSessionRevision"), false);
   db.exec("UPDATE api_keys SET future_policy='on' WHERE id='src'");
   result = snapshotToTemplatePolicy(readKeyPolicyRows(db, "src"), NOW);
   assert.ok(

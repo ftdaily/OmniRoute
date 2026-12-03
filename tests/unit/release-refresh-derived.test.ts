@@ -20,7 +20,13 @@ import {
   refreshI18nStateEntry,
   sha256,
 } from "../../scripts/release/lib/derived-mirrors.mjs";
-import { loadFactsSnapshot, serializeFacts } from "../../scripts/release/facts.mjs";
+import {
+  countMigrations,
+  loadFactsSnapshot,
+  serializeFacts,
+} from "../../scripts/release/facts.mjs";
+import { locateReadmeMigrationClaim } from "../../scripts/check/lib/readmeMigrationCount.mjs";
+import { inDigitsOf } from "../../scripts/check/lib/derivedClaims.mjs";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -631,14 +637,33 @@ describe("refreshDerived with the real gate plan (README + mirrors + state)", ()
       addControlledCensus?: boolean;
     } = {}
   ) {
-    const count = Number((loadFactsSnapshot(REPO) as Record<string, unknown>).migrations);
+    // The mirrors are FROZEN at the upstream pin: they still state the count
+    // the pin shipped, not the fork's refreshed snapshot. The refresh's
+    // carry logic rewrites the mirror from the SOURCE's new count, so the
+    // fixture must start from the mirrors' own (frozen) count — otherwise
+    // the planner sees the mirror's number and the source's number as two
+    // competing rewrites and reports a conflict it cannot resolve.
+    const MIRROR_FROZEN_COUNT = 259;
     const doc = (rel: string) => {
       const text = realFile(rel);
       assert.ok(text.split("\n").some(isDatabaseRow), `${rel}: the database row is missing`);
-      const content = opts.preserveCoincidences ? text : withoutCoincidences(text, count);
+      // The refresh is exercised as a count CHANGE: the fixture's rows state
+      // the OLD count (one below the live one the facts carry), so the plan
+      // has a real rewrite to carry from the source to the mirrors.
+      //
+      // The mirrors are frozen at the upstream pin in the REPO (they still
+      // state 259), so their own count is rewritten here in the temp fixture
+      // only — the real mirrors on disk are never touched. The coincidence
+      // stripping uses each file's OWN count, so a coincidental line in a
+      // mirror is removed at the number that mirror states.
+      const live = countMigrations(REPO);
+      const oldCount = live - 1;
+      const own = rel === "README.md" ? oldCount : MIRROR_FROZEN_COUNT;
+      const rewritten = withMigrationCount(text, oldCount);
+      const stripped = opts.preserveCoincidences ? rewritten : withoutCoincidences(rewritten, own);
       return opts.addControlledCensus
-        ? `${content}\nHistoric fixture: ${count} Dependabot PRs.\n`
-        : content;
+        ? `${stripped}\nHistoric fixture: ${oldCount} Dependabot PRs.\n`
+        : stripped;
     };
     const files: Record<string, string> = { "README.md": doc("README.md") };
     for (const l of LOCALES) files[`docs/i18n/${l}/README.md`] = doc(`docs/i18n/${l}/README.md`);
@@ -658,10 +683,32 @@ describe("refreshDerived with the real gate plan (README + mirrors + state)", ()
   }
 
   async function snapshotFacts() {
-    const { loadFactsSnapshot } = await import("../../scripts/release/facts.mjs");
+    const { loadFactsSnapshot, countMigrations } = await import("../../scripts/release/facts.mjs");
     const facts = loadFactsSnapshot(REPO) as Record<string, unknown>;
     assert.ok(facts, "docs/reference/derived-facts.json is missing");
-    return { ...facts, migrations: Number(facts.migrations) + 1 };
+    // The facts carry the LIVE count. The plan builds TWO mirror checks: one
+    // from the facts (assembleChecks) and one from the live SQL directory
+    // (rowSumPlacementChecks). A facts value that differs from the live count
+    // makes the two propose DIFFERENT targets for the same mirror row, and
+    // the plan then reports "conflicting rewrites" that no single rewrite can
+    // settle. So the facts must equal the live count, and the fixture's rows
+    // state the OLD count (one below it) to exercise a real rewrite.
+    return { ...facts, migrations: countMigrations(REPO) };
+  }
+
+  /**
+   * Rewrite the row's migration count to `count`, in the digits the row
+   * already uses (Persian / Arabic-Indic / plain). Uses the SAME locator the
+   * production gate uses, so the fixture's row is rewritten exactly where the
+   * gate would rewrite it.
+   */
+  function withMigrationCount(text: string, count: number): string {
+    const located = locateReadmeMigrationClaim(text);
+    assert.ok(!located.error, `the row's claim could not be located: ${located.error}`);
+    const claim = located.claims[0];
+    return (
+      text.slice(0, claim.start) + inDigitsOf(claim.text, String(count)) + text.slice(claim.end)
+    );
   }
 
   it("a coincident census count survives the real migration rewrite without false manual work", async () => {

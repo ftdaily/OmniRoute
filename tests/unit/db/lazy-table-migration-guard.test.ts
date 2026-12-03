@@ -19,7 +19,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const MIGRATIONS_DIR = path.join(REPO_ROOT, "src", "lib", "db", "migrations");
+// The guard (migration-version-ordering.test.ts) runs this file against a COPY of the migrations
+// directory with one real timestamped migration added: the comparison must use that copy, or a
+// migration the copy has would read as "runtime-created without a migration".
+const MIGRATIONS_DIR =
+  process.env.OMNIROUTE_TEST_MIGRATIONS_SOURCE_DIR ||
+  path.join(REPO_ROOT, "src", "lib", "db", "migrations");
 const SCAN_ROOTS = ["src", "open-sse"];
 const ALLOWLIST_PATH = path.join(REPO_ROOT, "config", "quality", "install-upgrade-allowlist.json");
 
@@ -42,6 +47,16 @@ const BOOT_TIME_TABLES: Record<string, { why: string; callSite: string; contains
     why: "registerNodejs() calls initAuditLog() unconditionally on every server boot",
     callSite: "src/instrumentation-node.ts",
     contains: "initAuditLog();",
+  },
+  agent_endpoints: {
+    why:
+      "Agent Ports (fork feature) creates the table through ensureAgentEndpointsTable() on every " +
+      "boot: registerNodejs() imports the supervisor and bootAgentPorts() calls " +
+      "startEnabledAgentListeners() -> listEndpoints() -> ensureAgentEndpointsTable(). The DDL is " +
+      "CREATE TABLE IF NOT EXISTS, so it is idempotent and an upgrade that already has the table " +
+      "keeps it. It is NOT dormant: src/app/api/agent-ports/** imports the store.",
+    callSite: "src/instrumentation-node.ts",
+    contains: "bootAgentPorts()",
   },
 };
 
@@ -73,6 +88,22 @@ type RuntimeCreate = { table: string; file: string; line: number };
 
 const CREATE_RE = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+["`]?(\$\{\s*(\w+)\s*\}|[A-Za-z_]\w*)/gi;
 
+/**
+ * Blank out block and line comments (keeping every newline), so prose that names
+ * the DDL ("... runs CREATE TABLE IF NOT EXISTS for the missing tables") is not
+ * read as a runtime create while the reported line numbers stay exact. The
+ * `[^:]` guard keeps the `//` of a URL inside a string literal; the same rule the
+ * import-graph guard uses.
+ */
+function stripComments(source: string): string {
+  const blank = (match: string) => match.replace(/[^\n]/g, " ");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(/(^|[^:])\/\/.*$/gm, (match) =>
+      match.replace(/\/\/.*$/, (c) => c.replace(/[^\n]/g, " "))
+    );
+}
+
 function lineOf(source: string, index: number): number {
   return source.slice(0, index).split("\n").length;
 }
@@ -80,7 +111,10 @@ function lineOf(source: string, index: number): number {
 /** Runtime `CREATE TABLE IF NOT EXISTS` statements in one source file. */
 function findRuntimeCreates(file: string, source: string): RuntimeCreate[] {
   const creates: RuntimeCreate[] = [];
-  for (const match of source.matchAll(CREATE_RE)) {
+  // Scan the comment-stripped source: the line numbers still match the real file
+  // because stripping blanks the comment text instead of deleting it.
+  const code = stripComments(source);
+  for (const match of code.matchAll(CREATE_RE)) {
     let table = match[1];
     const constName = match[2];
     if (constName) {

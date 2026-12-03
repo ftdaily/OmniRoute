@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Upgrades into the two timestamped evidence migrations, bootstrapped from the real migration
 // files (not a hand-written approximation of the schema). The old 001-241 series is frozen;
@@ -14,7 +15,12 @@ const data = path.join(scratch, "data");
 fs.mkdirSync(migrations);
 process.env.DATA_DIR = data;
 process.env.OMNIROUTE_MIGRATIONS_DIR = migrations;
-const source = new URL("../../../src/lib/db/migrations/", import.meta.url);
+// The guard (migration-version-ordering.test.ts) runs this file against a COPY of the
+// migrations directory with one real timestamped migration added; the copy must be the
+// source of the legacy files, or the upgrade would be rehearsed against a different set.
+const source = process.env.OMNIROUTE_TEST_MIGRATIONS_SOURCE_DIR
+  ? process.env.OMNIROUTE_TEST_MIGRATIONS_SOURCE_DIR
+  : fileURLToPath(new URL("../../../src/lib/db/migrations/", import.meta.url));
 const evidenceFile = "20261115112344_truthful_usage_evidence.sql";
 const dailyFile = "20261115112345_daily_usage_evidence.sql";
 const legacy = fs.readdirSync(source).filter((f) => /^\d{3}_.*\.sql$/.test(f));
@@ -23,11 +29,12 @@ const legacy = fs.readdirSync(source).filter((f) => /^\d{3}_.*\.sql$/.test(f));
 function stage(max: number, withEvidence: boolean) {
   for (const f of fs.readdirSync(migrations)) fs.rmSync(path.join(migrations, f));
   for (const f of legacy) {
-    if (Number(f.slice(0, 3)) <= max) fs.copyFileSync(new URL(f, source), path.join(migrations, f));
+    if (Number(f.slice(0, 3)) <= max)
+      fs.copyFileSync(path.join(source, f), path.join(migrations, f));
   }
   if (withEvidence) {
     for (const f of [evidenceFile, dailyFile])
-      fs.copyFileSync(new URL(f, source), path.join(migrations, f));
+      fs.copyFileSync(path.join(source, f), path.join(migrations, f));
   }
 }
 
@@ -68,8 +75,8 @@ for (const lineage of lineages) {
     db.prepare(
       "INSERT INTO daily_usage_summary(provider,model,date,total_requests) VALUES ('synthetic','fixture','2026-01-01',1)"
     ).run();
-    const evidenceSql = fs.readFileSync(new URL(evidenceFile, source), "utf8");
-    const dailySql = fs.readFileSync(new URL(dailyFile, source), "utf8");
+    const evidenceSql = fs.readFileSync(path.join(source, evidenceFile), "utf8");
+    const dailySql = fs.readFileSync(path.join(source, dailyFile), "utf8");
     const hasPriorEvidence = lineage.name === "preexisting-columns" || lineage.prRows !== null;
     if (lineage.name === "partial-columns")
       db.exec("ALTER TABLE call_logs ADD COLUMN usage_evidence TEXT");
@@ -97,19 +104,20 @@ for (const lineage of lineages) {
         )
         .all(),
       [
-        { version: "238", name: "codex_connection_fences" },
-        { version: "239", name: "call_logs_pending_detail_index" },
+        { version: "238", name: "agent_sessions" },
+        { version: "239", name: "usage_history_agent_session_id" },
         { version: "240", name: "provider_node_custom_json_config" },
         { version: "241", name: "seen_models" },
         { version: "20261115112344", name: "truthful_usage_evidence" },
         { version: "20261115112345", name: "daily_usage_evidence" },
       ]
     );
+    // Slot 238 is the fork's `agent_sessions` file (upstream's `codex_connection_fences` moved
+    // to the timestamped 20261113000003), so the canonical table that proves slot 238 ran is
+    // `agent_sessions`.
     assert.ok(
       db
-        .prepare(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name='codex_connection_fences'"
-        )
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_sessions'")
         .get()
     );
     const row = db

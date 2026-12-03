@@ -73,6 +73,19 @@ function rowsOf(db: Database.Database): Row[] {
     .all() as Row[];
 }
 
+/** Mirrors schemaState.ts hasColumn/hasTable for the portal-shape probe. */
+function hasColumn(db: Database.Database, tableName: string, columnName: string): boolean {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name?: string }>;
+  return columns.some((column) => column.name === columnName);
+}
+
+function hasTable(db: Database.Database, tableName: string): boolean {
+  const row = db
+    .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")
+    .get(tableName) as { name?: string } | undefined;
+  return Boolean(row?.name);
+}
+
 // The single pass in array order that reconcileRenumberedMigrations() ran before this fix, kept
 // here only as the oracle of the differential test. It uses the current eligibility rule, so the
 // two implementations differ in nothing but the order handling.
@@ -94,6 +107,39 @@ function oneArrayOrderPass(
       .get(compatibility.fromVersion, compatibility.fromName) as Row | undefined;
     if (!legacyRow) continue;
 
+    // Fork 213->226 portal guard (preserved in schemaState.ts): only remap when the FULL portal
+    // shape already exists. A columns-only partial frees the 213 slot then drops the 226 marker
+    // so 226 stays pending and heals via applyMigrationSkippingExistingColumns. The oracle must
+    // carry it too, or it would report a different ledger for every 213 row.
+    const isPortal213Compat =
+      compatibility.fromVersion === "213" && compatibility.toVersion === "226";
+    if (
+      isPortal213Compat &&
+      !(
+        hasColumn(db, "api_keys", "portal_enabled") &&
+        hasColumn(db, "api_keys", "user_combos_enabled") &&
+        hasColumn(db, "api_keys", "portal_session_revision") &&
+        hasTable(db, "key_preferences") &&
+        hasTable(db, "user_combos")
+      )
+    ) {
+      db.transaction(() => {
+        db.prepare(
+          "UPDATE _omniroute_migrations SET version = ?, name = ? WHERE version = ? AND name = ?"
+        ).run(
+          compatibility.toVersion,
+          compatibility.toName,
+          compatibility.fromVersion,
+          compatibility.fromName
+        );
+        db.prepare("DELETE FROM _omniroute_migrations WHERE version = ? AND name = ?").run(
+          compatibility.toVersion,
+          compatibility.toName
+        );
+      })();
+      repaired = true;
+      continue;
+    }
     const targetRow = db
       .prepare("SELECT version, name FROM _omniroute_migrations WHERE version = ?")
       .get(compatibility.toVersion) as Row | undefined;
@@ -152,8 +198,8 @@ test("real entries: 228 usage_history_calculated_cost waits until 237 call_logs_
     // The runner's own default list (no third argument): the order of the real constant.
     assert.equal(reconcileRenumberedMigrations(db, realFiles()), true);
     assert.deepEqual(rowsOf(db), [
-      { version: "237", name: "usage_history_calculated_cost" },
-      { version: "239", name: "call_logs_pending_detail_index" },
+      { version: "20261113000002", name: "usage_history_calculated_cost" },
+      { version: "20261113000004", name: "call_logs_pending_detail_index" },
     ]);
   } finally {
     db.close();
@@ -168,8 +214,8 @@ test("real entries: 228 usage_history_calculated_cost waits until 237 codex_conn
   try {
     reconcileRenumberedMigrations(db, realFiles());
     assert.deepEqual(rowsOf(db), [
-      { version: "237", name: "usage_history_calculated_cost" },
-      { version: "238", name: "codex_connection_fences" },
+      { version: "20261113000002", name: "usage_history_calculated_cost" },
+      { version: "20261113000003", name: "codex_connection_fences" },
     ]);
   } finally {
     db.close();
@@ -276,13 +322,13 @@ test(
   "real entries, three rows: when the entry that would empty the slot is stuck itself, the boot stops with the old error",
   { timeout: 30_000 },
   () => {
-    // 236 usage_history_calculated_cost waits for 237 call_logs_pending_detail_index to move to 239,
-    // but 239 holds a row no entry moves. The old pass stopped at 236; so must the new one, with the
-    // same message, and without touching the ledger.
+    // 226 request_cost_ledger_read_indexes waits for 230 key_templates to move to
+    // 20261113000001, but that slot holds a row no entry moves. The old pass stopped at 226; so
+    // must the new one, with the same message, and without touching the ledger.
     const rows = [
-      { version: "236", name: "usage_history_calculated_cost" },
-      { version: "237", name: "call_logs_pending_detail_index" },
-      { version: "239", name: "some_unknown_feature" },
+      { version: "226", name: "request_cost_ledger_read_indexes" },
+      { version: "230", name: "key_templates" },
+      { version: "20261113000001", name: "some_unknown_feature" },
     ];
     const files = realFiles();
     const oldDb = ledger(rows);
@@ -294,10 +340,20 @@ test(
       const after = outcome(() => reconcileRenumberedMigrations(newDb, files));
       assert.equal(
         before.error,
-        '[Migration] Cannot reconcile 236_usage_history_calculated_cost: target version 237 is occupied by unknown migration "call_logs_pending_detail_index" (expected "usage_history_calculated_cost").'
+        '[Migration] Cannot reconcile 226_request_cost_ledger_read_indexes: target version 230 is occupied by unknown migration "key_templates" (expected "request_cost_ledger_read_indexes").'
       );
       assert.equal(after.error, before.error);
-      assert.deepEqual(rowsOf(newDb), rows, "nothing may move before the boot stops");
+      // Nothing may move before the boot stops: the same three rows, in the ledger's own order
+      // (`ORDER BY version, name` sorts the 14-digit stamp as TEXT, so it comes first).
+      assert.deepEqual(
+        rowsOf(newDb),
+        [...rows].sort((a, b) =>
+          a.version === b.version
+            ? a.name.localeCompare(b.name)
+            : a.version.localeCompare(b.version)
+        ),
+        "nothing may move before the boot stops"
+      );
     } finally {
       oldDb.close();
       newDb.close();

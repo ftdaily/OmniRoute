@@ -247,6 +247,12 @@ test("ready PRs run the fast lane, skip the full matrix, and classification stil
   // upstream's cost — we never push upstream). Only FORK PRs skip it.
   // (`ready` carries code; test-e2e skips separately below via the e2e-surface cases.)
   for (const id of required.filter((job) => job !== "test-coverage")) {
+    // `ready` carries code: the doc-pinned tests are for a diff without code
+    // (asserted below). It is off the browser E2E surface too, so test-e2e
+    // skips (the E2E cases are below).
+    const skipped =
+      fullLane.has(id) ||
+      ["pr-without-code", "e2e-surface"].includes(policy.profiles.ci.jobs[id].when);
     assert.equal(
       scheduled(id, jobValues(ready)),
       !skipped,

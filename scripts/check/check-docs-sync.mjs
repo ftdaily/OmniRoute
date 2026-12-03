@@ -396,16 +396,9 @@ try {
     }
   }
 
-  // llm.txt mirrors must be exact copies (no translation).
-  // On the fork (FORK_SKIP_I18N_MIRRORS=1) mirrors are frozen at the upstream
-  // pin, so this check is skipped — logged, never silent.
+  // The fork freezes translated mirrors at the upstream pin.
   if (SKIP_I18N_MIRRORS) {
     console.log("[docs-sync] llm.txt i18n mirrors skipped (FORK_SKIP_I18N_MIRRORS=1)");
-  } else {
-    checkI18nMirrorFile("llm.txt", llmPath);
-  }
-  // CHANGELOG.md mirrors are translations — check version sections and size, not exact content
-  if (SKIP_I18N_MIRRORS) {
     console.log("[docs-sync] CHANGELOG.md i18n mirrors skipped (FORK_SKIP_I18N_MIRRORS=1)");
   } else if (gateMode.mode === "pr") {
     const scope = prMirrorScope();

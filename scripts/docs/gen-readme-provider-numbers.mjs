@@ -6,8 +6,8 @@
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { esc, gridDefs, svgOpen } from "./readme-diagram-theme.mjs";
-import { outlineSvg } from "./readme-outline.mjs";
+import { esc, gridDefs, roleWidth, svgOpen } from "./readme-diagram-theme.mjs";
+import { measureText, outlineSvg } from "./readme-outline.mjs";
 import { readmeFact, RF } from "./readmeFacts.mjs";
 
 const W = 1200;
@@ -17,6 +17,48 @@ const CARD_H = 216;
 const COLUMNS = 4;
 const TITLE = "What each number counts";
 const SUBTITLE = "None of them is added to another.";
+// The text column inside a card: 20px left padding, 12px right padding.
+const CARD_TEXT_X = 20;
+const CARD_TEXT_W = CARD_W - CARD_TEXT_X - 12;
+
+// The `definition` rows are the card's own class (15px, body weight, set by
+// this generator's extraCss); the other roles are Switzer roles from the kit.
+// Each entry is what roleWidth() needs to measure the row as it is drawn.
+const DEFINITION_STYLE = { size: 15, weight: 400, tracking: 0 };
+
+/** The real drawn width of one card row. */
+function rowWidth(role, text) {
+  if (role === "definition") return measureText(text, DEFINITION_STYLE);
+  return roleWidth(role, text);
+}
+
+/**
+ * Wrap one definition line into the lines that actually fit the card.
+ *
+ * The card count is a fact that changes with the release (a five-digit
+ * "~117M" is wider than a four-digit "~90M"), so the wrap is computed from
+ * the real font metrics instead of a hardcoded break: the line is split at
+ * the last space that still fits, and only a line that fits on its own is
+ * kept whole. Without this the definition row runs past the card's right
+ * edge and the SVG overflow check fails.
+ */
+function wrapLine(line, role) {
+  if (rowWidth(role, line) <= CARD_TEXT_W) return [line];
+  const words = line.split(" ");
+  const out = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (current && rowWidth(role, candidate) > CARD_TEXT_W) {
+      out.push(current);
+      current = word;
+      continue;
+    }
+    current = candidate;
+  }
+  if (current) out.push(current);
+  return out;
+}
 
 export async function buildProviderNumbersCards() {
   const providers = await import("../../src/shared/constants/providers.ts");
@@ -91,7 +133,10 @@ function card({ value, label, code, lines, highlight, definitionRole = "definiti
   const x = 32 + (i % COLUMNS) * 288;
   const firstRow = i < COLUMNS;
   const rows = code ? [["mono", code]] : [];
-  rows.push(...lines.map((line) => [definitionRole, line]));
+  // Each definition line is wrapped to the card's text column, so a fact
+  // that grew since the last release cannot run past the card edge.
+  for (const line of lines)
+    rows.push(...wrapLine(line, definitionRole).map((l) => [definitionRole, l]));
   const textY = 124;
   const lineHeight = 18;
   return [

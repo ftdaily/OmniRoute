@@ -6,6 +6,15 @@ import path from "node:path";
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "omniroute-media-billing-"));
 process.env.DATA_DIR = directory;
+// The guard (migration-version-ordering.test.ts) runs this file against a COPY of the migrations
+// directory with one real timestamped migration added. The runner resolves its directory once at
+// module load, so point it at that copy BEFORE the import; otherwise the ledger assertion would
+// rehearse the real set while the guard injects into the copy.
+if (process.env.OMNIROUTE_TEST_MIGRATIONS_SOURCE_DIR) {
+  process.env.OMNIROUTE_MIGRATIONS_DIR = process.env.OMNIROUTE_TEST_MIGRATIONS_SOURCE_DIR;
+} else {
+  delete process.env.OMNIROUTE_MIGRATIONS_DIR;
+}
 process.env.API_KEY_SECRET = "synthetic-media-billing-secret";
 process.env.DISABLE_SQLITE_AUTO_BACKUP = "true";
 const originalRemoteAudio = process.env.AUDIO_REMOTE_PROVIDER_NODES;
@@ -158,18 +167,18 @@ test("migrated media billing counts stored charges once in five-hour budgets aft
       )
       .all(),
     [
-      { version: "228", name: "purge_orphaned_provider_catalogs" },
-      { version: "229", name: "api_key_five_hour_limit" },
-      { version: "230", name: "call_logs_cache_write_tiers" },
-      { version: "231", name: "daily_cached_input" },
-      { version: "232", name: "proxy_payload_traffic" },
-      { version: "233", name: "api_key_self_service_settings" },
-      { version: "234", name: "agent_sessions" },
-      { version: "235", name: "usage_history_agent_session_id" },
-      { version: "236", name: "key_templates" },
-      { version: "237", name: "usage_history_calculated_cost" },
-      { version: "238", name: "codex_connection_fences" },
-      { version: "239", name: "call_logs_pending_detail_index" },
+      { version: "228", name: "quota_recovery_tickets" },
+      { version: "229", name: "proxy_subscription_mirror_urls" },
+      { version: "230", name: "request_cost_ledger_read_indexes" },
+      { version: "231", name: "quota_recovery_due_cover" },
+      { version: "232", name: "purge_orphaned_provider_catalogs" },
+      { version: "233", name: "api_key_five_hour_limit" },
+      { version: "234", name: "call_logs_cache_write_tiers" },
+      { version: "235", name: "daily_cached_input" },
+      { version: "236", name: "proxy_payload_traffic" },
+      { version: "237", name: "api_key_self_service_settings" },
+      { version: "238", name: "agent_sessions" },
+      { version: "239", name: "usage_history_agent_session_id" },
       { version: "240", name: "provider_node_custom_json_config" },
       { version: "241", name: "seen_models" },
     ]

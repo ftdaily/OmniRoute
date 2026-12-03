@@ -4,14 +4,39 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
+// Fork guard (mirror CI Docs job): the fork does not maintain the docs/i18n mirrors — they stay
+// frozen at the upstream pin (fork/PATCHES.md), so the README-mirrors migration check is dropped
+// by the gate. The env must be set BEFORE the gate module is loaded: the gate reads it once, at
+// module load (scripts/check/check-docs-counts-sync.mjs, `const SKIP_I18N_MIRRORS = …`), and ESM
+// hoists static imports — hence the dynamic import below.
+// The English checks stay untouched: the gate still judges every English document.
+process.env.FORK_SKIP_I18N_MIRRORS = "1";
+
+const gate = (await import("../../scripts/check/check-docs-counts-sync.mjs")) as unknown as Record<
+  string,
+  unknown
+>;
+const {
   parseProviderTotal,
   tallyDrift,
   readProviderTotal,
   countLocales,
   runCountsGate,
   buildChecks,
-} from "../../scripts/check/check-docs-counts-sync.mjs";
+  checkFreeTierHeadline,
+  extractGatedClaims,
+  extractHeadlineClaims,
+  makeNumberClaimValidator,
+  countMigrations,
+  makeProviderReferenceValidator,
+  makePackageDescriptionValidator,
+  checkSvgCanonicalNumbers,
+  parseScoringFactors,
+  makeVersionClaimValidator,
+  makeModePackNamesValidator,
+  planDerivedRewrites,
+} = gate;
+const buildGateChecks = buildChecks;
 import { loadFactsSnapshot, readPackageVersion } from "../../scripts/release/facts.mjs";
 
 type Facts = Record<string, unknown> & { code?: Record<string, unknown> };
@@ -197,12 +222,6 @@ test("the gate CLI exits 0 in pr mode on a change that touches no managed value"
 // Regression guard for the drift found in the v3.8.49 README audit: the README
 // headlined ~1.6B for seven releases after the catalog had already been corrected
 // down to 1.37B, because no gate watched that number.
-import {
-  checkFreeTierHeadline,
-  extractGatedClaims,
-  extractHeadlineClaims,
-} from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const checkHeadline = checkFreeTierHeadline as (
   content: string,
   totals: { s: number; m: number; p: number; g?: number }
@@ -286,8 +305,6 @@ test("gated claims are read in M or B and need the anchor phrase", () => {
 // --- Generic numeric-claim gate (engines / MCP tools / scopes / CLI) --------
 // Extends the same drift guard to the counts that silently drifted in v3.8.49:
 // 11→12 engines, 94→109 MCP tools, 30→33 scopes, 26→33 CLI tools.
-import { makeNumberClaimValidator } from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const makeValidator = makeNumberClaimValidator as (
   expected: number,
   opts: { what: string; pattern: RegExp; skipBefore?: RegExp; skipAfter?: RegExp }
@@ -338,13 +355,6 @@ test("compression-engines and CLI-tools gates catch their v3.8.49 drift", () => 
 // Regression guards for the 2026-08-12 audit: PROVIDER_REFERENCE.md was hand-stale at
 // 291 while the live provider modules defined 338, and the gate trusted the doc — so
 // README/AGENTS validated against a stale total and the gate stayed falsely green.
-import {
-  countMigrations,
-  makeProviderReferenceValidator,
-  makePackageDescriptionValidator,
-  checkSvgCanonicalNumbers,
-} from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const countMigs = countMigrations as () => number;
 const makeRefValidator = makeProviderReferenceValidator as (
   expected: number
@@ -445,8 +455,6 @@ test("SVG gate ignores coordinates, sizes and unrelated small counts", () => {
 // The engine was described as 6-, 9-, 12-, 13- and 14-factor across the repo while
 // `DEFAULT_WEIGHTS` declared 15. The count is now read from the source of truth.
 
-import { parseScoringFactors } from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const parseFactors = parseScoringFactors as (sourceText: string) => number;
 
 const WEIGHTS_SOURCE = `
@@ -491,8 +499,6 @@ test("scoring factor validator flags every stale count the repo carried", () => 
 // and "105-tool MCP server" dodged the original patterns, "149 versioned SQL
 // migration files" dodged the migrations pattern, and the README footer shipped
 // "v3.8.50" on a 3.8.51 tree with no gate reading it.
-import { makeVersionClaimValidator } from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const makeVersionValidator = makeVersionClaimValidator as (
   expected: string | null
 ) => (content: string) => { ok: boolean; detail: string };
@@ -557,8 +563,6 @@ test("version gate compares README-footer and llm.txt prose against package.json
 // not have caught the table: it names four packs and says so. So the gate reads
 // the pack NAMES from the module itself and asks the reference document to
 // mention each one.
-import { makeModePackNamesValidator } from "../../scripts/check/check-docs-counts-sync.mjs";
-
 const packNames = makeModePackNamesValidator as (
   names: string[]
 ) => (content: string) => { ok: boolean; detail: string };
@@ -765,10 +769,6 @@ test("buildChecks contains a free-tier gate", async () => {
 // rewritten tree changes nothing (the plan is a fixed point). It never compares the committed
 // tree with the live code directly, so it cannot go red because the base moved ahead of the
 // last refresh.
-import {
-  planDerivedRewrites,
-  buildChecks as buildGateChecks,
-} from "../../scripts/check/check-docs-counts-sync.mjs";
 import { collectFacts } from "../../scripts/release/facts.mjs";
 
 type Plan = {

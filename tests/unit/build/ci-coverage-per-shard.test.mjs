@@ -150,7 +150,18 @@ test("the Coverage job folds the chosen partials into the report that decides", 
   assert.doesNotMatch(job, /prepare-v8-coverage\.mjs prepare |coverage-shards|rm -rf \/usr/);
   assert.doesNotMatch(job, /shadow|compare-v8-coverage/i);
   assert.equal(coverage.needs, "test-unit");
-  assert.equal(coverage.if, "${{ !cancelled() && needs.test-unit.result == 'success' }}");
+  // The fork's CI-COV carve-out (fork/PATCHES.md "CI-COV: coverage push-only
+  // on the fork"): the coverage job also skips on a FORK pull request, and
+  // still runs on push / dispatch / merge_group and on upstream PRs. The
+  // gate shape is upstream's, plus that one clause. Its BEHAVIOUR (a fork PR
+  // skips the job, an upstream PR runs it) is asserted in
+  // tests/unit/ci-mergify-candidate.test.mjs ("upstream PR still runs
+  // coverage" / "fork PR skips coverage").
+  assert.equal(
+    coverage.if,
+    "${{ !cancelled() && needs.test-unit.result == 'success' && " +
+      "(github.event_name != 'pull_request' || github.repository != 'ftdaily/OmniRoute') }}"
+  );
 });
 
 test("no step of the coverage path can fail without failing its job", () => {

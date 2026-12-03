@@ -11,7 +11,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findMigrationAnomalies } from "../../scripts/check/check-migration-numbering.mjs";
+import {
+  findMigrationAnomalies,
+  KNOWN_GAPS,
+} from "../../scripts/check/check-migration-numbering.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SCRIPT = path.join(ROOT, "scripts/dev/new-migration.mjs");
@@ -194,7 +197,7 @@ test("the generated name passes the numbering gate next to the real migrations",
       missingLegacyTop: string[];
       timestampCount: number;
     }
-  )([...sourceSqlFiles(), generated, generatedSecond], new Set(), new Set(["026", "055", "121"]), {
+  )([...sourceSqlFiles(), generated, generatedSecond], new Set(), KNOWN_GAPS, {
     now: new Date(now),
   });
   assert.deepEqual(result.badNames, []);

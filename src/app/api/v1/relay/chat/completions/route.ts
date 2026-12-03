@@ -9,6 +9,7 @@
 import { CORS_HEADERS, handleCorsOptions } from "@/shared/utils/cors";
 import { stripSensitiveResponseHeaders } from "@omniroute/open-sse/utils/upstreamResponseHeaders";
 import { handleChat } from "@/sse/handlers/chat";
+import { getModelInfo } from "@/sse/services/model";
 import { wouldRefuseAgent } from "@/lib/guardrails/agentGuard/enforcement";
 import * as log from "@/sse/utils/logger";
 import { withChatAdmission } from "@/shared/middleware/withChatAdmission";
@@ -389,6 +390,30 @@ async function postHandler(request: Request) {
     }
 
     // 4. Proxy to internal handler
+    // The agent guard runs HERE, before the request reaches the chat pipeline:
+    // the pipeline's API-key policy rejects the relay token (a relay credential
+    // is not an api_keys row) with 401 before the guard could refuse it, so a
+    // guarded client would never reach the guard's 403. The relay token is
+    // already validated above, so this check only decides whether this client
+    // may dispatch at all — it grants nothing and bypasses no policy.
+    const relayModel = (parsedBody as { model?: string } | null)?.model;
+    const relayModelInfo = relayModel ? await getModelInfo(relayModel) : null;
+    if (
+      relayModelInfo?.provider &&
+      wouldRefuseAgent({ headers: request.headers, provider: relayModelInfo.provider, log })
+    ) {
+      return new Response(
+        JSON.stringify(
+          buildErrorBody(
+            403,
+            "This request was refused because the selected model is restricted to official Anthropic clients on this server.",
+            undefined,
+            { type: "permission_error", code: "client_agent_not_allowed" }
+          )
+        ),
+        { status: 403, headers: JSON_CORS_HEADERS }
+      );
+    }
     const originalRequest = new Request(
       request.url.replace("/relay/chat/completions", "/chat/completions"),
       request

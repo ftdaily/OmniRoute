@@ -14,11 +14,12 @@ const W = 1200;
 const H = 576;
 const CARD_W = 272;
 const CARD_H = 216;
+const CARD_TEXT_X = 20;
+const CARD_RIGHT_PADDING = 12;
 const COLUMNS = 4;
 const TITLE = "What each number counts";
 const SUBTITLE = "None of them is added to another.";
 // The text column inside a card: 20px left padding, 12px right padding.
-const CARD_TEXT_X = 20;
 const CARD_TEXT_W = CARD_W - CARD_TEXT_X - 12;
 
 // The `definition` rows are the card's own class (15px, body weight, set by
@@ -58,6 +59,16 @@ function wrapLine(line, role) {
   }
   if (current) out.push(current);
   return out;
+}
+
+function sharedQuotaDefinition(label) {
+  const width = CARD_W - CARD_TEXT_X - CARD_RIGHT_PADDING;
+  const start = `${label} counting each`;
+  const end = "shared quota once.";
+  const line = `${start} ${end}`;
+  if (roleWidth("cell", line) <= width) return [line];
+  if (roleWidth("cell", start) <= width) return [start, end];
+  return [label, `counting each ${end}`];
 }
 
 export async function buildProviderNumbersCards() {
@@ -122,7 +133,7 @@ export async function buildProviderNumbersCards() {
       lines: [
         "* Sum of every catalog row,",
         "ended offers included.",
-        `${RF.headlineSteadyLabel} counting each shared quota once.`,
+        ...sharedQuotaDefinition(RF.headlineSteadyLabel),
         "Not an OmniRoute allowance.",
       ],
     },
@@ -145,10 +156,10 @@ function card({ value, label, code, lines, highlight, definitionRole = "definiti
     ...(highlight ? [`    <rect width="6" height="${CARD_H}" rx="3" class="accent"/>`] : []),
     `    <text x="20" y="64" class="num" style="font-size:52px">${esc(String(value))}</text>`,
     `    <text x="20" y="96" class="h3" style="font-size:17px">${esc(label)}</text>`,
-    ...rows.map(
-      ([role, line], j) =>
-        `    <text x="20" y="${textY + lineHeight * j}" class="${role}">${esc(line)}</text>`
-    ),
+    ...rows.map(([role, line], j) => {
+      const y = textY + lineHeight * j;
+      return `    <text x="${CARD_TEXT_X}" y="${y}" class="${role}">${esc(line)}</text>`;
+    }),
     "  </g>\n",
   ].join("\n");
 }

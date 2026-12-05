@@ -345,6 +345,7 @@ const STACKED_PIPELINE_ENGINE_IDS = new Set([
   "session-dedup",
   "ccr",
   "llmlingua",
+  "lean-ctx",
   "relevance",
   "omniglyph",
   "tool-schema",

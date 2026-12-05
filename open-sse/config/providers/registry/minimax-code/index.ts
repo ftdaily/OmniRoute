@@ -39,5 +39,10 @@ export const minimaxCodeProvider: RegistryEntry = {
   baseUrl: "minimax-code://gateway",
   authType: "none",
   authHeader: "none",
+  // The MiniMax Code gateway's discovery lists only the models the local profile
+  // currently advertises (M3 / M3.1). It is not exhaustive: the static catalog
+  // also carries MiniMax-M4. Without this opt-out the synced list is treated as
+  // an EXCLUSIVE listing and M4 is suppressed from /v1/models.
+  liveCatalogAuthoritative: false,
   models: MINIMAX_CODE_MODELS,
 };

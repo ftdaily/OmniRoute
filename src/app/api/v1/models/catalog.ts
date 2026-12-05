@@ -2018,13 +2018,27 @@ async function buildUnifiedModelsResponseCore(
           // may legitimately begin with its own name. Composing the alias
           // into the collapse means a bare, single- or multi-prefixed stored
           // id all emit the same `<alias>/<bare>`.
-          const bareModelId = prefix
+          let bareModelId = prefix
             ? collapseProviderPrefix(`${alias}/${modelId}`, [
                 alias,
                 providerId,
                 canonicalProviderId,
               ])
             : modelId;
+          // A MiniMax Code custom row stored with the provider prefix
+          // (`mmcode/MiniMax-M4`) would emit `mmcode/mmcode/MiniMax-M4`, because
+          // that provider has no node prefix to collapse. Normalize it to the
+          // bare id — but ONLY when the bare id is exactly a registry model of
+          // that provider, so a row that is not a registry model keeps its
+          // stored id. Every visibility / exclusion / metadata check below
+          // then runs on the normalized id, as before.
+          if (bareModelId === modelId && modelId.startsWith(`${alias}/`)) {
+            const registryModelIds = new Set(
+              (REGISTRY[canonicalProviderId]?.models ?? []).map((registryModel) => registryModel.id)
+            );
+            const candidate = modelId.slice(alias.length + 1);
+            if (registryModelIds.has(candidate)) bareModelId = candidate;
+          }
           if (curatedProvider && isDiscoveryImportedCustomSource(model.source)) continue;
           if (!isUnifiedChatSourceModelSelectable(canonicalProviderId, { ...model, id: modelId }))
             continue;

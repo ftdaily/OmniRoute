@@ -43,10 +43,8 @@ test("all four image builds attach SBOM and max provenance and still push by dig
 });
 
 test("merge creates version tags from digest indexes and promotes those indexes to latest", () => {
-  for (const [registry, image] of [
-    ["Docker Hub", "${IMAGE_NAME}"],
-    ["GHCR", "${GHCR_IMAGE_NAME}"],
-  ]) {
+  // Fork publishes GHCR only under IMAGE_NAME (no Docker Hub; see fork/PATCHES.md).
+  for (const [registry, image] of [["GHCR", "${IMAGE_NAME}"]]) {
     const version = jobs.merge.steps.find(
       (step) => step.name === `Create ${registry} version manifests`
     );

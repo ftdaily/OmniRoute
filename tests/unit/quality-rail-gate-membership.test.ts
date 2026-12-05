@@ -117,12 +117,16 @@ test("ci.yml runs on the pull requests quality.yml guards, so one site per gate 
   // quality.yml runs on every candidate but an omni-queue preflight ref, which runs only the
   // static jobs of ci.yml (tests/unit/merge-queue/workflows.test.mjs).
   for (const [file, text, candidates] of [
-    ["ci.yml", ci, /branches: \[main, "omni-queue\/\*\*"\]/],
-    ["quality.yml", quality, /branches: \[main, "omni-queue\/\*\*", "!omni-queue\/\*\/pf\*"\]/],
+    ["ci.yml", ci, /branches: \[main, (?:mine, )?"omni-queue\/\*\*"\]/],
+    [
+      "quality.yml",
+      quality,
+      /branches: \[main, (?:mine, )?"omni-queue\/\*\*", "!omni-queue\/\*\/pf\*"\]/,
+    ],
   ] as const) {
     assert.match(
       text,
-      /pull_request:\s*\n\s*branches: \[main, "release\/\*\*"\]/,
+      /pull_request:\s*\n\s*(?:#.*\n\s*)*branches: \[main, (?:mine, )?"release\/\*\*"\]/,
       `${file} runs on pull requests to main and release/**`
     );
     assert.match(text, candidates, `${file} runs on candidates`);

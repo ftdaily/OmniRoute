@@ -105,6 +105,7 @@ function answer(res: ServerResponse, status: number, body: unknown) {
 }
 
 async function runRequest(options: {
+  model?: string;
   authFile?: string;
   body?: Record<string, unknown>;
   stream?: boolean;
@@ -116,7 +117,7 @@ async function runRequest(options: {
     fetchImpl: options.fetchImpl,
   });
   const result = await executor.execute({
-    model: "MiniMax-M3.1-Flash",
+    model: options.model ?? "MiniMax-M3.1-Flash",
     body: options.body ?? requestBody(),
     stream: options.stream ?? false,
     credentials: {},
@@ -138,6 +139,14 @@ test("MiniMax Code accepts its own models and rejects unsafe/unknown ids", async
     ok: true,
     model: "MiniMax-M3.1-Flash",
   });
+  assert.deepEqual(resolveMinimaxCodeModel(undefined), {
+    ok: true,
+    model: "MiniMax-M3.1-Flash",
+  });
+  for (const model of ["MiniMax-M4", "minimax-code/MiniMax-M4", "mmcode/MiniMax-M4"]) {
+    assert.deepEqual(resolveMinimaxCodeModel(model), { ok: true, model: "MiniMax-M4" });
+  }
+  assert.equal(resolveMinimaxCodeModel("MiniMax-M4-Preview").ok, false);
   assert.equal(resolveMinimaxCodeModel("-unexpected").ok, false);
   assert.equal(resolveMinimaxCodeModel("unknown-model").ok, false);
 });
@@ -156,6 +165,7 @@ test("the gateway payload carries the tools and the answer comes back as tool ca
     async (ctx) => {
       const response = await runRequest({
         authFile: ctx.authFile,
+        model: "mmcode/MiniMax-M4",
         body: {
           messages: [{ role: "user", content: "What time is it in Moscow?" }],
           tools: CLIENT_TOOLS,
@@ -176,7 +186,7 @@ test("the gateway payload carries the tools and the answer comes back as tool ca
 
       // The upstream call carries the managed-gateway contract.
       assert.equal(ctx.authorization, "Bearer test-access-token");
-      assert.equal(ctx.seen.model, "MiniMax-M3.1-Flash");
+      assert.equal(ctx.seen.model, "MiniMax-M4");
       assert.equal((ctx.seen.tools as Record<string, unknown>[])[0].name, "get_time");
       assert.equal(ctx.seen.stream, false);
     }

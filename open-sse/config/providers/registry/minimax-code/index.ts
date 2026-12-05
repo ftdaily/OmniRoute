@@ -3,6 +3,9 @@ import type { RegistryEntry } from "../../shared.ts";
 /**
  * Models exposed by the MiniMax Code product. The ids are the runtime's own
  * model ids: the run requests them as `minimax/<model id>`.
+ *
+ * The list is append-only: `MINIMAX_CODE_MODELS[0]` is the executor's default
+ * model, so a new model is appended, never inserted at the front.
  */
 export const MINIMAX_CODE_MODELS = [
   {
@@ -12,6 +15,12 @@ export const MINIMAX_CODE_MODELS = [
     supportsVision: true,
   },
   { id: "MiniMax-M3", name: "MiniMax M3", contextLength: 512000, supportsVision: true },
+  {
+    id: "MiniMax-M4",
+    name: "MiniMax M4",
+    contextLength: 1000000,
+    supportsVision: true,
+  },
 ];
 
 /**

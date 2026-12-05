@@ -22,4 +22,5 @@ test("MiniMax Code provider registry exposes a local no-auth MiniMax Code backen
     minimaxCodeProvider.models.some((model) => model.id === "MiniMax-M3.1-Flash-Preview"),
     false
   );
+  assert.ok(minimaxCodeProvider.models.some((model) => model.id === "MiniMax-M4"));
 });

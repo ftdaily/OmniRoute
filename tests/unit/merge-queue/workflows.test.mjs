@@ -3498,7 +3498,7 @@ const PREFLIGHT_SKIPS = [
   "quality-extended",
   "docs-sync-strict",
   "docs-lint",
-  "i18n-ui-coverage",
+  // Fork drops i18n-ui-coverage (see fork/PATCHES.md).
   "i18n-glossary-zhcn",
   "i18n",
   "build",
@@ -3652,7 +3652,7 @@ test("ci.yml: the changes job reports a preflight ref in its `preflight` output"
 test("every ci.yml job runs on a preflight ref only if it is on the allow-list", () => {
   const ci = loadWorkflow("ci.yml");
   assert.deepEqual(preflightFindings(ci), []);
-  assert.equal(PREFLIGHT_SKIPS.length, 20);
+  assert.equal(PREFLIGHT_SKIPS.length, 19);
   const ctx = preflightContext();
   const scheduled = scheduledJobs(ci, ctx);
   const running = Object.keys(ci.jobs).filter((id) => scheduled[id]);
@@ -3871,8 +3871,13 @@ test("every shipped preflight.checks name is a job that runs on a preflight ref"
 test("quality.yml never starts on a preflight ref; ci.yml and the queue's wake-up do", () => {
   const ci = loadWorkflow("ci.yml");
   const quality = loadWorkflow("quality.yml");
-  assert.deepEqual(triggers(ci).push.branches, ["main", "omni-queue/**"]);
-  assert.deepEqual(triggers(quality).push.branches, ["main", "omni-queue/**", "!omni-queue/*/pf*"]);
+  assert.deepEqual(triggers(ci).push.branches, ["main", "mine", "omni-queue/**"]);
+  assert.deepEqual(triggers(quality).push.branches, [
+    "main",
+    "mine",
+    "omni-queue/**",
+    "!omni-queue/*/pf*",
+  ]);
   for (const branch of [PREFLIGHT_BRANCH, PREFLIGHT_REPEAT_BRANCH]) {
     assert.equal(pushFires(ci, branch), true, branch);
     assert.equal(pushFires(quality, branch), false, branch);

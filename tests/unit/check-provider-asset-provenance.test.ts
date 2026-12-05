@@ -632,7 +632,10 @@ test("provider asset provenance gate runs once, in the blocking ci.yml Lint job"
   // ci.yml runs on pull requests to release/** too (#14420), so the copy quality.yml's
   // fast-gates loop carried judged the same commit twice (C7): Lint, under Gate / CI, is its one
   // site, on every event both workflows share.
-  assert.match(ci, /pull_request:\s*\n\s*branches: \[main, "release\/\*\*"\]/);
+  assert.match(
+    ci,
+    /pull_request:\s*\n\s*(?:#.*\n\s*)*branches: \[main, (?:mine, )?"release\/\*\*"\]/
+  );
   const quality = readFileSync(join(REPO_ROOT, ".github/workflows/quality.yml"), "utf8");
   assert.doesNotMatch(quality, /\bprovider-asset-provenance\b/);
   // Lint is non-fail-fast since C7: an earlier red Lint step does not skip this gate.

@@ -74,16 +74,7 @@ const TABLE = {
     },
     "docs-sync-strict": { depth: [2, DEFAULT], why: "merge commit + parents; base tree checkout" },
     "docs-lint": { depth: DEFAULT, why: "prose lint of the working tree" },
-    "i18n-ui-coverage": {
-      depth: 0,
-      history: {
-        "node scripts/i18n/check-key-completeness.mjs":
-          "pr mode judges each changed catalog against the merge base (unresolved: none judged)",
-        "node scripts/i18n/check-ui-value-drift.mjs":
-          "release mode diffs en.json at the merge base",
-        "node scripts/i18n/check-new-key-coverage.mjs": "release mode diffs at the merge base",
-      },
-    },
+    // Fork drops i18n-ui-coverage (see fork/PATCHES.md).
     "i18n-glossary-zhcn": { depth: DEFAULT, why: "catalog files only" },
     i18n: { depth: DEFAULT, why: "catalog files only" },
     "pr-test-policy": {

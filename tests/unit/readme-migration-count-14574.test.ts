@@ -56,7 +56,7 @@ assert.ok(
 // expectation explicitly instead of hiding the difference. The fork's OWN
 // count (root README + docs/reference/derived-facts.json) is still judged
 // against the live snapshot by the counts gate and by the root docs below.
-const MIRROR_BASELINE = 259;
+const MIRROR_BASELINE = 269;
 const mirrorCheckFor = (facts: Facts) =>
   (buildChecks({ facts }) as Check[]).find(
     (check) => check.label === "DB migrations count (README mirrors)"

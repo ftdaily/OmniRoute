@@ -175,6 +175,7 @@ export function createDefaultEmbeddingGenerator(config: {
       }
     }
     const apiKey = config.embeddingApiKey;
+    const clippedText = text.length > 12_000 ? text.slice(0, 12_000) : text;
 
     if (!targetUrl) {
       if (provider === "lemonade") {
@@ -207,7 +208,7 @@ export function createDefaultEmbeddingGenerator(config: {
         headers,
         body: JSON.stringify({
           model,
-          input: text,
+          input: clippedText,
         }),
         signal: options?.signal,
       });

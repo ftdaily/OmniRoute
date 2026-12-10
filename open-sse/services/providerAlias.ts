@@ -33,6 +33,12 @@ ALIAS_TO_PROVIDER_ID["agy"] = "antigravity";
 ALIAS_TO_PROVIDER_ID["aq"] = "amazon-q";
 // wbai/ is the user-visible prefix for WorkBuddy AI (Issue #16978).
 ALIAS_TO_PROVIDER_ID["wbai"] = "workbuddy";
+// mv/ and mistral-vibe/ are the short prefixes for the Mistral Vibe provider
+// (9Router `mistralvibe` lane). Register them so parseModel("mv/<model>") and
+// parseModel("mistral-vibe/<model>") resolve provider = "mistralvibe" instead
+// of falling through to the identity fallback.
+ALIAS_TO_PROVIDER_ID["mv"] = "mistralvibe";
+ALIAS_TO_PROVIDER_ID["mistral-vibe"] = "mistralvibe";
 
 /**
  * Resolve provider alias to provider ID

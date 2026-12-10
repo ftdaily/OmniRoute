@@ -460,6 +460,16 @@
       "configSource": "<custom-config>",
       "provider": "minimax-code"
     },
+    "mistral-vibe": {
+      "className": "MistralVibeExecutor",
+      "configSource": "mistralvibe",
+      "provider": "mistralvibe"
+    },
+    "mistralvibe": {
+      "className": "MistralVibeExecutor",
+      "configSource": "mistralvibe",
+      "provider": "mistralvibe"
+    },
     "moonshot": {
       "className": "MoonshotExecutor",
       "configSource": "moonshot",
@@ -474,6 +484,11 @@
       "className": "MuseSparkWebExecutor",
       "configSource": "<custom-config>",
       "provider": "muse-spark-web"
+    },
+    "mv": {
+      "className": "MistralVibeExecutor",
+      "configSource": "mistralvibe",
+      "provider": "mistralvibe"
     },
     "nlpcloud": {
       "className": "NlpCloudExecutor",
@@ -731,6 +746,6 @@
       "provider": "zai-web"
     }
   },
-  "keyCount": 146,
+  "keyCount": 149,
   "sharedInstances": []
 }

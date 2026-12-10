@@ -485,6 +485,46 @@ function buildCodebuddyIntlRules(): ProviderErrorRule[] {
 /** Providers sharing the opencode upstream envelope, hence the opencode catalog rules. */
 const OPENCODE_RULE_FAMILY = ["opencode-zen", "opencode-go", "opencode-cli"];
 
+// ─── Mistral Vibe ─────────────────────────────────────────────────────────────
+// Ported from the 9Router `mistralvibe` errorConfig account-scoped rules.
+// The Vibe $10/mo budget is account-wide: a 402 (budget exhausted) or a
+// repeated 401/403 means the whole connection is out, not one model — so
+// every rule locks at connection scope for a real cooldown instead of the
+// zero-cooldown global status rules (which would hot-loop the same
+// connection back into rotation).
+function buildMistralVibeRules(): ProviderErrorRule[] {
+  return [
+    {
+      id: "mistralvibe-auth-401",
+      match: ({ status }) => {
+        if (status !== 401) return null;
+        return { reason: "auth_error", scope: "connection", cooldownMs: 30 * 60 * 1000 };
+      },
+    },
+    {
+      id: "mistralvibe-budget-402",
+      match: ({ status }) => {
+        if (status !== 402) return null;
+        return { reason: "quota_exhausted", scope: "connection", cooldownMs: 60 * 60 * 1000 };
+      },
+    },
+    {
+      id: "mistralvibe-forbidden-403",
+      match: ({ status }) => {
+        if (status !== 403) return null;
+        return { reason: "unknown", scope: "connection", cooldownMs: 30 * 60 * 1000 };
+      },
+    },
+    {
+      id: "mistralvibe-rate-limit-429",
+      match: ({ status }) => {
+        if (status !== 429) return null;
+        return { reason: "rate_limit_exceeded", scope: "connection" };
+      },
+    },
+  ];
+}
+
 /**
  * Global registry. Provider name → ordered list of rules (first match wins).
  * Add new providers here; the matcher in classifyError will pick them up
@@ -497,6 +537,7 @@ export const providerRuleRegistry = new Map<string, ProviderErrorRule[]>([
   ["cloudflare-ai", buildCloudflareAiRules()],
   ["openrouter", buildOpenrouterRules()],
   ["agentrouter", buildAgentrouterRules()],
+  ["mistralvibe", buildMistralVibeRules()],
   ...CODEBUDDY_CN_RULE_FAMILY.map((id): [string, ProviderErrorRule[]] => [
     id,
     [codeBuddyRestrictionRule],
@@ -524,7 +565,7 @@ export const providerRuleRegistry = new Map<string, ProviderErrorRule[]>([
  * mechanism (#11104) silently inert for every provider except the ones listed
  * below. See `hasOperatorRuleForProvider`.
  */
-const HONORS_RULE_LOCK_SCOPE_PROVIDERS = new Set(["agentrouter", ...OPENCODE_RULE_FAMILY]);
+const HONORS_RULE_LOCK_SCOPE_PROVIDERS = new Set(["agentrouter", "mistralvibe", ...OPENCODE_RULE_FAMILY]);
 
 export function honorsRuleLockScope(provider: string | null | undefined): boolean {
   if (!provider) return false;

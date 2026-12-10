@@ -62,6 +62,7 @@ import { getHyperAgentUsage } from "./usage/hyperagent.ts";
 import { getGitHubUsage, formatGitHubQuotaSnapshot, inferGitHubPlanName } from "./usage/github.ts";
 import { getCrofUsage } from "./usage/crof.ts";
 import { getMistralUsage } from "./usage/mistral.ts";
+import { getMistralVibeUsage } from "./usage/mistralvibe.ts";
 import { getClinepassUsage } from "./usage/clinepass.ts";
 import { getNanoGptUsage } from "./usage/nanogpt.ts";
 import { getNanUsage } from "./usage/nan.ts";
@@ -217,6 +218,14 @@ export async function getUsageForProvider(
       return await getCrofUsage(apiKey || "");
     case "mistral":
       return await getMistralUsage(apiKey || "");
+    case "mistralvibe":
+      return await getMistralVibeUsage({
+        connectionId: id,
+        name: (connection as any).name,
+        email,
+        providerSpecificData,
+        force: options.forceRefresh,
+      });
     case "clinepass":
       // Dual-auth: OAuth WorkOS token in `accessToken`, or a BYOK key in `apiKey`.
       return await getClinepassUsage(accessToken, apiKey);

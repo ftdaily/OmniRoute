@@ -204,6 +204,9 @@ const lazyExecutors: Record<string, () => Promise<BaseExecutor>> = {
   chatplayground: () => import("./chatplayground.ts").then((m) => new m.ChatPlaygroundExecutor()),
   cpl: () =>
     import("./chatplayground.ts").then((m) => new m.ChatPlaygroundExecutor("chatplayground")), // Alias
+  mistralvibe: () => import("./mistralvibe.ts").then((m) => new m.MistralVibeExecutor()),
+  mv: () => import("./mistralvibe.ts").then((m) => new m.MistralVibeExecutor()), // Alias for mistralvibe
+  "mistral-vibe": () => import("./mistralvibe.ts").then((m) => new m.MistralVibeExecutor()), // Alias for mistralvibe
 };
 
 // Bootstrap: declare every built-in alias in the ExecutorRegistry. Duplicate

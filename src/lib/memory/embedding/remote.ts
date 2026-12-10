@@ -17,7 +17,7 @@ export async function embedRemote(
   // whole retrieval call. Clip conservatively (~20k chars stays under 8192
   // tokens even for code/CJK-heavy text) — a truncated query keeps recall
   // working; an unclipped one guarantees a 400.
-  const MAX_EMBED_CHARS = 20_000;
+  const MAX_EMBED_CHARS = 12_000;
   const clippedInput = text.length > MAX_EMBED_CHARS ? text.slice(0, MAX_EMBED_CHARS) : text;
   let resp: Response;
   try {

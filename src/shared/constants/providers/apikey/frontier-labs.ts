@@ -142,6 +142,21 @@ export const APIKEY_PROVIDERS_FRONTIER = {
       "The free plan no longer includes API access; API keys need billing enabled (checked 2026-11-23).",
     serviceKinds: ["llm", "imageToText"],
   },
+  mistralvibe: {
+    id: "mistralvibe",
+    alias: "mistralvibe",
+    name: "Mistral Vibe",
+    icon: "air",
+    color: "#FF7000",
+    textIcon: "MV",
+    website: "https://chat.mistral.ai/code",
+    hasFree: false,
+    serviceKinds: ["llm", "imageToText"],
+    passthroughModels: true,
+    notice: {
+      apiKeyUrl: "https://chat.mistral.ai/code",
+    },
+  },
   perplexity: {
     id: "perplexity",
     serviceKinds: ["llm"],

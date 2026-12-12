@@ -160,6 +160,7 @@ export type RelevanceScorer = "jaccard" | "bm25";
 
 export interface RelevanceConfig {
   enabled: boolean;
+  compressToolResults: boolean;
   overlapThreshold: number;
   budgetPercent: number;
   boilerplateWeight: number;
@@ -176,6 +177,7 @@ export interface RelevanceConfig {
 
 export const DEFAULT_RELEVANCE_CONFIG: RelevanceConfig = {
   enabled: false,
+  compressToolResults: false,
   overlapThreshold: 0.1,
   budgetPercent: 0.5,
   boilerplateWeight: 0.5,

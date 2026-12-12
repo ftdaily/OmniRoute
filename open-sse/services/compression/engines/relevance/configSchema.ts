@@ -1,12 +1,19 @@
-import type { EngineConfigField, EngineValidationResult } from "../types.ts";
 import type { RelevanceConfig } from "../../types.ts";
 import { DEFAULT_RELEVANCE_CONFIG } from "../../types.ts";
+import type { EngineConfigField, EngineValidationResult } from "../types.ts";
 
 export const RELEVANCE_SCHEMA: EngineConfigField[] = [
   {
     key: "enabled",
     type: "boolean",
     label: "Enabled",
+    defaultValue: false,
+  },
+  {
+    key: "compressToolResults",
+    type: "boolean",
+    label: "Compress tool results",
+    description: "Opt in to lossy relevance filtering of tool results.",
     defaultValue: false,
   },
   {
@@ -72,6 +79,9 @@ export function validateRelevanceConfig(config: Record<string, unknown>): Engine
   if (config.enabled !== undefined && typeof config.enabled !== "boolean") {
     errors.push("enabled must be a boolean");
   }
+  if (config.compressToolResults !== undefined && typeof config.compressToolResults !== "boolean") {
+    errors.push("compressToolResults must be a boolean");
+  }
   if (config.scorer !== undefined && config.scorer !== "jaccard" && config.scorer !== "bm25") {
     errors.push('scorer must be "jaccard" or "bm25"');
   }
@@ -104,6 +114,7 @@ export function resolveRelevanceConfig(stepConfig: Record<string, unknown>): Rel
       typeof stepConfig.enabled === "boolean"
         ? stepConfig.enabled
         : DEFAULT_RELEVANCE_CONFIG.enabled,
+    compressToolResults: stepConfig.compressToolResults === true,
     overlapThreshold:
       typeof stepConfig.overlapThreshold === "number"
         ? stepConfig.overlapThreshold

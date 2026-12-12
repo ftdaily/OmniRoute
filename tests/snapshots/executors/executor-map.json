@@ -47,12 +47,12 @@
     },
     "azure-ai": {
       "className": "AzureAiExecutor",
-      "configSource": "openai",
+      "configSource": "<custom-config>",
       "provider": "azure-ai"
     },
     "azure-openai": {
       "className": "AzureOpenAIExecutor",
-      "configSource": "openai",
+      "configSource": "<custom-config>",
       "provider": "azure-openai"
     },
     "bb-web": {
@@ -405,10 +405,20 @@
       "configSource": "<custom-config>",
       "provider": "inner-ai"
     },
+    "inferbase": {
+      "className": "InferbaseExecutor",
+      "configSource": "inferbase",
+      "provider": "inferbase"
+    },
     "inner-ai": {
       "className": "InnerAiExecutor",
       "configSource": "<custom-config>",
       "provider": "inner-ai"
+    },
+    "jamaibase": {
+      "className": "JamaiBaseExecutor",
+      "configSource": "jamaibase",
+      "provider": "jamaibase"
     },
     "kimi": {
       "className": "MoonshotExecutor",
@@ -455,11 +465,6 @@
       "configSource": "<custom-config>",
       "provider": "minimax-code"
     },
-    "mmcode": {
-      "className": "MinimaxCodeExecutor",
-      "configSource": "<custom-config>",
-      "provider": "minimax-code"
-    },
     "mistral-vibe": {
       "className": "MistralVibeExecutor",
       "configSource": "mistralvibe",
@@ -469,6 +474,11 @@
       "className": "MistralVibeExecutor",
       "configSource": "mistralvibe",
       "provider": "mistralvibe"
+    },
+    "mmcode": {
+      "className": "MinimaxCodeExecutor",
+      "configSource": "<custom-config>",
+      "provider": "minimax-code"
     },
     "moonshot": {
       "className": "MoonshotExecutor",
@@ -579,6 +589,16 @@
       "className": "QoderExecutor",
       "configSource": "qoder",
       "provider": "qoder"
+    },
+    "qwenwork": {
+      "className": "QwenworkExecutor",
+      "configSource": "qwenwork",
+      "provider": "qwenwork"
+    },
+    "qwenwork-enterprise": {
+      "className": "QwenworkExecutor",
+      "configSource": "qwenwork-enterprise",
+      "provider": "qwenwork-enterprise"
     },
     "replicate": {
       "className": "ReplicateExecutor",
@@ -746,6 +766,6 @@
       "provider": "zai-web"
     }
   },
-  "keyCount": 149,
+  "keyCount": 153,
   "sharedInstances": []
 }

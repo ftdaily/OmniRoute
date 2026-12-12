@@ -225,3 +225,21 @@ vs origin/mine`, exit 0.
 - The numbered migration series is frozen at `241` (gate `LEGACY_MIGRATION_MAX=241`), so upstream's `236_key_templates`, `237_usage_history_calculated_cost`, `238_codex_connection_fences` and `239_call_logs_pending_detail_index` cannot take fresh numbered slots: they move to the timestamped names `20261113000001_key_templates`, `20261113000002_usage_history_calculated_cost`, `20261113000003_codex_connection_fences`, `20261113000004_call_logs_pending_detail_index` (SQL bytes unchanged, header included). `242` stays empty (launch_sessions compatibility row); `236`-`241` keep their fork/canonical files.
 - Fork slots `236_proxy_payload_traffic`, `237_api_key_self_service_settings`, `238_agent_sessions`, `239_usage_history_agent_session_id` and canonical `240_provider_node_custom_json_config` / `241_seen_models` are NOT renamed. The upstream four are the only files that move, and they move because their old numbers collide with fork rows, not because the series grew.
 - `docs/ops/DATABASE_GUIDE.md` (English) now names the four timestamped destinations in the compatibility-entry section and in the wait-for-slot example; `docs/i18n/*/docs/ops/DATABASE_GUIDE.md` mirrors are left at the upstream pin on purpose (fork does not maintain docs/i18n mirrors — `FORK_SKIP_I18N_MIRRORS=1`, see the check-docs-sync entry above).
+
+## cheaper-upstream v3.8.56 sync (2026-12-12, `439a7a5dc2`)
+
+- **Merge:** `cheaper-upstream/release/v3.8.56` (`439a7a5dc2`) into `fork/sync-upstream-20261212` from `origin/mine` (`7c61d38366`).
+- **13 conflicts resolved:**
+  - `README.md`, `docs/diagrams/comparison-table.svg`, `docs/diagrams/promise-pillars.svg`, `docs/reference/derived-facts.json`: took upstream then regenerated derived docs (`release:refresh-derived`, `docs:readme-diagrams`, `docs:readme-hero`).
+  - `docs/reference/ENVIRONMENT.md`: union (kept fork P2 RAM tuning knobs `OMNIROUTE_TOKEN_HEALTH_CHECK_INTERVAL_MS` and `OMNIROUTE_SUBSCRIPTION_SCHEDULER_INTERVAL_MS` alongside upstream `OMNIROUTE_REASONING_MIN_BUDGET`).
+  - `docs/compression/COMPRESSION_ENGINES.md`: union (kept upstream `read-lifecycle` and fork `tool-schema` engine rows).
+  - `open-sse/services/providerAlias.ts`: union (kept fork `mv`/`mistral-vibe` → `mistralvibe` and upstream `horde` → `aihorde`).
+  - `open-sse/services/compression/engines/relevance/configSchema.ts`: spliced fork BM25 (`scorer`, `bm25K1`, `bm25B`, `DEFAULT_RELEVANCE_CONFIG`) with upstream `EngineConfigField`/`EngineValidationResult` and `compressToolResults`.
+  - `open-sse/services/compression/engines/relevance/scorer.ts`: kept fork BM25 implementation and `cfg: RelevanceConfig` signature.
+  - `src/lib/db/compressionCombos.ts`: took upstream (logic moved to `sqliteCompressionComboRepository.ts`), and ported fork `"tool-schema"` into `COMPRESSION_COMBO_ENGINE_IDS` in `src/domain/persistence/compressionRepositories.ts`.
+  - `src/app/api/v1/models/catalog.ts`: took upstream rewrite and re-applied fork MiniMax-M4 legacy prefix normalization (`e4bc27984a`) in the custom-model loop.
+  - `tests/snapshots/executors/executor-map.json`: union of entries (`keyCount: 153`) and re-sorted via `UPDATE_GOLDEN=1` on `tests/unit/executor-map-golden.test.ts`.
+  - `tests/unit/merge-queue/workflows.test.mjs`: updated `PREFLIGHT_SKIPS.length` to `20`.
+- **Post-merge fixes:**
+  - `open-sse/services/compression/types.ts`: added `compressToolResults: false` to `DEFAULT_RELEVANCE_CONFIG` (required by upstream `RelevanceConfig`).
+  - `open-sse/services/usage.ts`: typed `(connection as { name?: string }).name` at line 246 to satisfy `@typescript-eslint/no-explicit-any` in pre-commit.
